@@ -315,6 +315,10 @@ public:
     {
         if (watcher.isRunning() || path.isEmpty())
             return;
+        if (!QFileInfo::exists(path)) {
+            notice->setText(tr("Die Datei ist nicht erreichbar."));
+            return;
+        }
         settings.setValue("directory", QFileInfo(path).absolutePath());
         currentPath = path;
         filename = QFileInfo(path).fileName();

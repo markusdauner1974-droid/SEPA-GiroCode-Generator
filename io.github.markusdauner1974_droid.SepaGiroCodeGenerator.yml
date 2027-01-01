@@ -12,6 +12,9 @@ finish-args:
   - --device=dri
   - --filesystem=xdg-documents:ro
   - --filesystem=xdg-download:ro
+  # An attachment dragged out of a mail client is a file in the host's /tmp; without this the drop
+  # reaches openFile but the path does not exist inside the sandbox. Read-only on purpose.
+  - --filesystem=/tmp:ro
   - --env=SEPA_GIROCODE_TESSDATA=/app/share/tessdata
 build-options:
   append-path: /usr/lib/sdk/rust-stable/bin
