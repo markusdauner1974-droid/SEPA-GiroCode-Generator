@@ -90,6 +90,29 @@ QString unsupportedDropMessage()
         "Diese Datei wird nicht unterstützt. Bitte eine PDF- oder Bilddatei ablegen.");
 }
 
+QString unreachableFileMessage()
+{
+    return QCoreApplication::translate("Window", "Die Datei ist für die App nicht erreichbar.");
+}
+
+bool fileIsReachable(const QUrl &url, QString *message = nullptr)
+{
+    if (!url.isLocalFile()) {
+        if (message) *message = unreachableFileMessage();
+        return false;
+    }
+    const QString path = url.toLocalFile();
+    if (!QFileInfo::exists(path)) {
+        if (message) *message = unreachableFileMessage();
+        return false;
+    }
+    if (!QFileInfo(path).isReadable()) {
+        if (message) *message = unreachableFileMessage();
+        return false;
+    }
+    return true;
+}
+
 QString busyDropMessage()
 {
     return QCoreApplication::translate("Window",
@@ -116,8 +139,10 @@ struct DropDecision {
     QString message;
 };
 
-DropDecision decideDrop(bool supportedFile, bool busy)
+DropDecision decideDrop(bool supportedFile, bool busy, const QString &reachabilityMessage = QString())
 {
+    if (!reachabilityMessage.isEmpty())
+        return {DropAction::Reject, reachabilityMessage};
     if (!supportedFile)
         return {DropAction::Reject, unsupportedDropMessage()};
     if (busy)
@@ -129,6 +154,11 @@ DropDecision decideDrop(bool supportedFile, bool busy)
 // Nur im UI-Test: zählt, wie oft der Dateiinhalt tatsächlich geprüft wurde,
 // damit ein DragMove ohne erneutes Lesen der Datei nachweisbar ist.
 int contentChecks = 0;
+
+// Ermöglicht im Test das Setzen des vom Dialog zurückgegebenen Pfads, ohne
+// einen echten modalen Dialog öffnen zu müssen. Der Filter wird trotzdem
+// durch openDialog gebildet und kann im Hook geprüft werden.
+QString (*testOpenFileDialogHook)(QWidget *, const QString &, const QString &, const QString &) = nullptr;
 #endif
 }
 
@@ -372,12 +402,14 @@ public:
     {
         if (watcher.isRunning() || path.isEmpty())
             return;
-        if (!QFileInfo::exists(path)) {
-            notice->setText(tr("Die Datei ist nicht erreichbar."));
+        const QUrl url = QUrl::fromLocalFile(path);
+        QString reachability;
+        if (!fileIsReachable(url, &reachability)) {
+            notice->setText(reachability);
             return;
         }
-        if (!QFileInfo(path).isReadable()) {
-            notice->setText(tr("Die Datei kann nicht gelesen werden."));
+        if (!supported(url)) {
+            notice->setText(unsupportedDropMessage());
             return;
         }
         settings.setValue("directory", QFileInfo(path).absolutePath());
@@ -435,7 +467,10 @@ protected:
         if (event->type() == QEvent::DragEnter)
             supportedCache.clear();
         const QUrl &url = urls.front();
-        const DropDecision decision = decideDrop(isSupported(url), watcher.isRunning());
+        QString reachability;
+        const bool reachable = fileIsReachable(url, &reachability);
+        const bool supportedFile = reachable && isSupported(url);
+        const DropDecision decision = decideDrop(supportedFile, watcher.isRunning(), reachability);
         if (!decision.message.isEmpty())
             notice->setText(decision.message);
         handledDrag = true;
@@ -492,7 +527,10 @@ private:
         if (event->type() == QEvent::DragEnter)
             supportedCache.clear();
         const QUrl &url = urls.front();
-        const DropDecision decision = decideDrop(isSupported(url), watcher.isRunning());
+        QString reachability;
+        const bool reachable = fileIsReachable(url, &reachability);
+        const bool supportedFile = reachable && isSupported(url);
+        const DropDecision decision = decideDrop(supportedFile, watcher.isRunning(), reachability);
         if (!decision.message.isEmpty())
             notice->setText(decision.message);
         if (decision.action != DropAction::Accept) {
@@ -508,8 +546,15 @@ private:
 
     void openDialog()
     {
-        const QString chosen = QFileDialog::getOpenFileName(this, tr("Rechnung öffnen"),
-            settings.value("directory").toString(), tr("Rechnungen (*.pdf *.png *.jpg *.jpeg)"));
+        const QString filter = tr("Rechnungen (*.pdf *.png *.jpg *.jpeg);;Alle Dateien (*)");
+        const QString dir = settings.value("directory").toString();
+#ifdef GIRO_UI_TEST
+        if (testOpenFileDialogHook) {
+            openFile(testOpenFileDialogHook(this, tr("Rechnung öffnen"), dir, filter));
+            return;
+        }
+#endif
+        const QString chosen = QFileDialog::getOpenFileName(this, tr("Rechnung öffnen"), dir, filter);
         openFile(chosen);
     }
 
@@ -635,6 +680,8 @@ private:
     QPushButton *generate;
     std::array<QLineEdit *, 5> fields;
     std::array<QLabel *, 5> hints;
+
+    friend class PlasmaWorkflow;
 };
 
 #ifndef GIRO_UI_TEST

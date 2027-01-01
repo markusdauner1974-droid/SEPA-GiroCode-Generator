@@ -92,5 +92,7 @@ if(BUILD_TESTING)
     add_test(NAME plasma-workflow COMMAND giro-ui-test)
     add_test(NAME rust-license-inventory COMMAND "${CMAKE_COMMAND}" "-DREPORT=${RUST_LICENSE_REPORT}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check-license-report.cmake")
+    add_test(NAME flatpak-manifest-rights COMMAND "${CMAKE_COMMAND}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check-flatpak-manifest.cmake")
     set_tests_properties(plasma-workflow PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
