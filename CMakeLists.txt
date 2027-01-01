@@ -134,5 +134,11 @@ if(BUILD_TESTING)
             -DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/packaging/update-readme-release.sh
             -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/update-readme-release-bad-marker.cmake")
+    add_test(NAME update-readme-release-real-readme
+        COMMAND "${CMAKE_COMMAND}"
+            -DREADME=${CMAKE_CURRENT_SOURCE_DIR}/README.md
+            -DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/packaging/update-readme-release.sh
+            -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/update-readme-release-real-readme.cmake")
     set_tests_properties(plasma-workflow PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
