@@ -1,4 +1,4 @@
-use std::{ffi::OsStr, path::Path};
+use std::{ffi::OsStr, fs::File, io::Read, path::Path};
 use image::{DynamicImage, GenericImageView};
 use glib::translate::ToGlibPtr;
 use crate::selection::{self, Word};
@@ -123,12 +123,25 @@ fn render(page: &poppler::Page, width: f64, height: f64, long_edge: f64) -> Resu
     image::load_from_memory(&bytes).map_err(|e| e.to_string())
 }
 
+fn is_pdf(path: &Path) -> bool {
+    if path.extension().and_then(OsStr::to_str).is_some_and(|s| s.eq_ignore_ascii_case("pdf")) {
+        return true;
+    }
+    let mut header = [0u8; 4];
+    if let Ok(mut file) = File::open(path) {
+        if file.read_exact(&mut header).is_ok() && &header == b"%PDF" {
+            return true;
+        }
+    }
+    false
+}
+
 pub fn load(path: &Path, force_ocr: bool) -> Result<(Vec<Page>, String), String> {
     let path = path.canonicalize().map_err(|e| e.to_string())?;
     let mut pages = Vec::new();
     let mut text = String::new();
     let mut ocr = None;
-    if path.extension().and_then(OsStr::to_str).is_some_and(|s| s.eq_ignore_ascii_case("pdf")) {
+    if is_pdf(&path) {
         let uri = glib::filename_to_uri(&path, None).map_err(|e| e.to_string())?;
         let doc = poppler::Document::from_file(uri.as_str(), None).map_err(|e| e.to_string())?;
         for index in 0..doc.n_pages() {

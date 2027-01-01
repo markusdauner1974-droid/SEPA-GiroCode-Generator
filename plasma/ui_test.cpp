@@ -12,6 +12,9 @@ class PlasmaWorkflow : public QObject {
 private slots:
     void openEditAndGenerate();
     void dropInvoiceOnPreviewAndField();
+    void dropExtensionlessPdf();
+    void dropUnsupportedFileShowsNotice();
+    void dropUnreadableFileShowsNotice();
 };
 
 void PlasmaWorkflow::dropInvoiceOnPreviewAndField()
@@ -135,6 +138,96 @@ void PlasmaWorkflow::openEditAndGenerate()
     QTest::mouseRelease(preview->viewport(), Qt::LeftButton, Qt::NoModifier, to);
     QTest::keyClick(preview, Qt::Key_C, Qt::ControlModifier);
     QVERIFY(QApplication::clipboard()->text().contains("Beispiel GmbH"));
+}
+
+void PlasmaWorkflow::dropExtensionlessPdf()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath("rechnung");
+    {
+        QPdfWriter pdf(path);
+        pdf.setResolution(72);
+        QPainter painter(&pdf);
+        painter.drawText(30, 42, "Empfänger: Beispiel GmbH");
+        painter.drawText(30, 65, "IBAN: DE89 3704 0044 0532 0130 00");
+        painter.drawText(30, 88, "Zahlbetrag: 99,99");
+        QVERIFY(painter.end());
+    }
+    Window window;
+    window.show();
+    auto *preview = window.findChild<QGraphicsView *>();
+    auto *amount = window.findChild<QLineEdit *>("paymentField3");
+    QVERIFY(preview && amount);
+    auto dropFile = [](QWidget *target, const QString &path) {
+        QMimeData mime;
+        mime.setUrls({QUrl::fromLocalFile(path)});
+        QDragEnterEvent enter(QPoint(5, 5), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(target, &enter);
+        if (!enter.isAccepted()) return false;
+        QDropEvent drop(QPointF(5, 5), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(target, &drop);
+        return drop.isAccepted();
+    };
+    QVERIFY(dropFile(preview->viewport(), path));
+    QTRY_COMPARE(amount->text(), QString("99,99"));
+}
+
+void PlasmaWorkflow::dropUnsupportedFileShowsNotice()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QString txtPath = temp.filePath("notiz.txt");
+    QFile txt(txtPath);
+    QVERIFY(txt.open(QIODevice::WriteOnly));
+    txt.write("Nur ein Text.");
+    txt.close();
+
+    Window window;
+    window.show();
+    auto *notice = window.findChild<QLabel *>("noticeLabel");
+    QVERIFY(notice);
+
+    QMimeData mime;
+    mime.setUrls({QUrl::fromLocalFile(txtPath)});
+    QDragEnterEvent enter(QPoint(5, 5), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(&window, &enter);
+    QVERIFY(!enter.isAccepted());
+    QCOMPARE(notice->text(), QString(tr("Diese Datei wird nicht unterstützt. Bitte eine PDF- oder Bilddatei ablegen.")));
+}
+
+void PlasmaWorkflow::dropUnreadableFileShowsNotice()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QString pdfPath = temp.filePath("locked.pdf");
+    {
+        QPdfWriter pdf(pdfPath);
+        pdf.setResolution(72);
+        QPainter painter(&pdf);
+        painter.drawText(30, 42, "Empfänger: Beispiel GmbH");
+        painter.drawText(30, 65, "IBAN: DE89 3704 0044 0532 0130 00");
+        painter.drawText(30, 88, "Zahlbetrag: 99,99");
+        QVERIFY(painter.end());
+    }
+    QFile pdfFile(pdfPath);
+    QVERIFY(pdfFile.setPermissions(QFile::WriteOwner));
+
+    Window window;
+    window.show();
+    auto *preview = window.findChild<QGraphicsView *>();
+    auto *notice = window.findChild<QLabel *>("noticeLabel");
+    QVERIFY(preview && notice);
+
+    QMimeData mime;
+    mime.setUrls({QUrl::fromLocalFile(pdfPath)});
+    QDragEnterEvent enter(QPoint(5, 5), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(preview->viewport(), &enter);
+    QVERIFY(enter.isAccepted());
+    QDropEvent drop(QPointF(5, 5), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(preview->viewport(), &drop);
+    QVERIFY(drop.isAccepted());
+    QTRY_VERIFY(notice->text().contains(tr("Die Datei kann nicht gelesen werden.")));
 }
 
 QTEST_MAIN(PlasmaWorkflow)

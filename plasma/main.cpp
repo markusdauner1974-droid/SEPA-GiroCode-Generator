@@ -55,7 +55,18 @@ bool supported(const QUrl &url)
 {
     if (!url.isLocalFile())
         return false;
-    const QString extension = QFileInfo(url.toLocalFile()).suffix().toLower();
+    const QString path = url.toLocalFile();
+    QFile file(path);
+    if (file.open(QIODevice::ReadOnly)) {
+        const QByteArray header = file.read(8);
+        if (header.startsWith("%PDF"))
+            return true;
+        if (header.size() >= 8 && header == QByteArray("\x89PNG\r\n\x1a\n", 8))
+            return true;
+        if (header.size() >= 3 && header.startsWith("\xFF\xD8\xFF"))
+            return true;
+    }
+    const QString extension = QFileInfo(path).suffix().toLower();
     return extension == "pdf" || extension == "png" || extension == "jpeg" || extension == "jpg";
 }
 
@@ -248,6 +259,7 @@ public:
         auto *box = new QGroupBox(tr("Zahlungsdaten"));
         auto *form = new QVBoxLayout(box);
         notice = plainLabel(tr("Öffne eine Rechnung oder ziehe sie aus Dolphin ins Fenster."));
+        notice->setObjectName(QStringLiteral("noticeLabel"));
         form->addWidget(notice);
         references = plainLabel();
         references->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -319,6 +331,10 @@ public:
             notice->setText(tr("Die Datei ist nicht erreichbar."));
             return;
         }
+        if (!QFileInfo(path).isReadable()) {
+            notice->setText(tr("Die Datei kann nicht gelesen werden."));
+            return;
+        }
         settings.setValue("directory", QFileInfo(path).absolutePath());
         currentPath = path;
         filename = QFileInfo(path).fileName();
@@ -352,14 +368,20 @@ protected:
             (event->type() == QEvent::DragEnter || event->type() == QEvent::DragMove || event->type() == QEvent::Drop)) {
             auto *drop = static_cast<QDropEvent *>(event);
             const auto urls = drop->mimeData()->urls();
-            if (urls.size() == 1 && supported(urls.front())) {
-                if (watcher.isRunning()) {
-                    drop->ignore();
+            if (urls.size() == 1) {
+                const QUrl &url = urls.front();
+                if (supported(url)) {
+                    if (watcher.isRunning()) {
+                        drop->ignore();
+                        return true;
+                    }
+                    drop->acceptProposedAction();
+                    if (event->type() == QEvent::Drop)
+                        openFile(url.toLocalFile());
                     return true;
                 }
-                drop->acceptProposedAction();
-                if (event->type() == QEvent::Drop)
-                    openFile(urls.front().toLocalFile());
+                drop->ignore();
+                notice->setText(tr("Diese Datei wird nicht unterstützt. Bitte eine PDF- oder Bilddatei ablegen."));
                 return true;
             }
         }
@@ -369,16 +391,30 @@ protected:
     void dragEnterEvent(QDragEnterEvent *event) override
     {
         const auto urls = event->mimeData()->urls();
-        if (urls.size() == 1 && supported(urls.front()) && !watcher.isRunning())
-            event->acceptProposedAction();
+        if (urls.size() == 1) {
+            if (supported(urls.front()) && !watcher.isRunning()) {
+                event->acceptProposedAction();
+            } else {
+                event->ignore();
+                notice->setText(tr("Diese Datei wird nicht unterstützt. Bitte eine PDF- oder Bilddatei ablegen."));
+            }
+        }
     }
 
     void dropEvent(QDropEvent *event) override
     {
         const auto urls = event->mimeData()->urls();
-        if (urls.size() == 1 && supported(urls.front()) && !watcher.isRunning()) {
-            event->acceptProposedAction();
-            openFile(urls.front().toLocalFile());
+        if (urls.size() == 1) {
+            const QUrl &url = urls.front();
+            if (supported(url)) {
+                if (!watcher.isRunning()) {
+                    event->acceptProposedAction();
+                    openFile(url.toLocalFile());
+                }
+            } else {
+                event->ignore();
+                notice->setText(tr("Diese Datei wird nicht unterstützt. Bitte eine PDF- oder Bilddatei ablegen."));
+            }
         }
     }
 
