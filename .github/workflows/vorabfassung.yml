@@ -1,0 +1,160 @@
+name: Vorabfassung
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: vorabfassung
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  vorabfassung:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust- und Systemabhaengigkeiten installieren
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y qt6-base-dev ninja-build libpoppler-glib-dev libtesseract-dev tesseract-ocr-deu tesseract-ocr-eng
+
+      - name: Rust-Tests laufen lassen
+        run: |
+          set -euo pipefail
+          rustup update stable
+          cargo +stable test
+
+      - name: Qt-Oberflaeche bauen und testen
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+
+      - name: Vendored Rust-Abhaengigkeiten vorbereiten
+        run: |
+          set -euo pipefail
+          rustup update stable
+          mkdir -p .cargo
+          cargo +stable vendor vendor > .cargo/config.toml
+
+      - name: Flatpak-Bundle bauen
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.kde.Platform//6.11 org.kde.Sdk//6.11 org.freedesktop.Sdk.Extension.rust-stable//25.08
+          flatpak-builder --user --disable-rofiles-fuse --force-clean --repo=flatpak-repo build-flatpak io.github.markusdauner1974_droid.SepaGiroCodeGenerator.yml
+          flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo flatpak-repo SEPA-GiroCode-Generator-Plasma.flatpak io.github.markusdauner1974_droid.SepaGiroCodeGenerator
+
+      - name: Pruefsumme und Groesse ermitteln
+        id: bundle_info
+        run: |
+          set -euo pipefail
+          echo "sha256=$(sha256sum SEPA-GiroCode-Generator-Plasma.flatpak | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "size=$(stat -c%s SEPA-GiroCode-Generator-Plasma.flatpak)" >> "$GITHUB_OUTPUT"
+
+      - name: Vorab-Release veroeffentlichen oder aktualisieren
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: vorabfassung
+          ASSET_NAME: SEPA-GiroCode-Generator-Plasma.flatpak
+        run: |
+          set -euo pipefail
+
+          SHA="${{ steps.bundle_info.outputs.sha256 }}"
+          SIZE="${{ steps.bundle_info.outputs.size }}"
+          COMMIT_SHA="${GITHUB_SHA::7}"
+          DATE_UTC=$(date -u +'%Y-%m-%d %H:%M UTC')
+
+          RELEASE_TITLE="Vorabfassung (automatisch)"
+          RELEASE_BODY=$(cat <<EOF
+          Testfassung, automatisch aus dem letzten gruenen Merge auf \`main\` erzeugt.
+
+          - Commit: \`${COMMIT_SHA}\`
+          - Datum: ${DATE_UTC}
+          - SHA-256 ${SHA}
+          - Groesse ${SIZE} Bytes
+
+          Der Download-Link bleibt unveraendert, die Datei wird bei jedem neuen Lauf ersetzt.
+          EOF
+          )
+
+          API_BASE="https://api.github.com/repos/${REPO}"
+          AUTH="Authorization: Bearer ${GH_TOKEN}"
+          ACCEPT="Accept: application/vnd.github+json"
+
+          # Pruefen, ob das Release bereits existiert.
+          HTTP_STATUS=$(curl -s -o release.json -w "%{http_code}" \
+            -H "${AUTH}" -H "${ACCEPT}" \
+            "${API_BASE}/releases/tags/${TAG}")
+
+          if [ "${HTTP_STATUS}" = "404" ]; then
+              # Release neu anlegen; target_commitish ist main, damit es am richtigen Commit haengt.
+              STATUS=$(curl -s -o release.json -w "%{http_code}" \
+                -X POST \
+                -H "${AUTH}" -H "${ACCEPT}" \
+                -H "Content-Type: application/json" \
+                -d "$(jq -n --arg tag "${TAG}" --arg title "${RELEASE_TITLE}" --arg body "${RELEASE_BODY}" '{tag_name: $tag, name: $title, body: $body, prerelease: true, target_commitish: "main"}')" \
+                "${API_BASE}/releases")
+              if [ "${STATUS}" -lt 200 ] || [ "${STATUS}" -ge 300 ]; then
+                  echo "Fehler: Anlegen des Releases schlug fehl (HTTP ${STATUS})." >&2
+                  cat release.json >&2
+                  exit 1
+              fi
+              UPLOAD_URL=$(jq -r '.upload_url' release.json)
+          elif [ "${HTTP_STATUS}" = "200" ]; then
+              RELEASE_ID=$(jq -r '.id' release.json)
+              UPLOAD_URL=$(jq -r '.upload_url' release.json)
+
+              # Vorhandenes Asset mit gleichem Namen loeschen, damit der Link stabil bleibt.
+              ASSET_ID=$(jq -r --arg name "${ASSET_NAME}" '.assets[] | select(.name == $name) | .id' release.json || true)
+              if [ -n "${ASSET_ID}" ]; then
+                  STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
+                    -X DELETE \
+                    -H "${AUTH}" -H "${ACCEPT}" \
+                    "${API_BASE}/releases/assets/${ASSET_ID}")
+                  if [ "${STATUS}" -lt 200 ] || [ "${STATUS}" -ge 300 ]; then
+                      echo "Fehler: Loeschen des alten Assets schlug fehl (HTTP ${STATUS})." >&2
+                      exit 1
+                  fi
+              fi
+
+              # Release-Text aktualisieren.
+              STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
+                -X PATCH \
+                -H "${AUTH}" -H "${ACCEPT}" \
+                -H "Content-Type: application/json" \
+                -d "$(jq -n --arg body "${RELEASE_BODY}" --arg title "${RELEASE_TITLE}" '{tag_name: $TAG, name: $title, body: $body, prerelease: true}')" \
+                "${API_BASE}/releases/${RELEASE_ID}")
+              if [ "${STATUS}" -lt 200 ] || [ "${STATUS}" -ge 300 ]; then
+                  echo "Fehler: Aktualisieren des Release-Texts schlug fehl (HTTP ${STATUS})." >&2
+                  exit 1
+              fi
+          else
+              echo "Fehler: Abfrage des Releases schlug fehl (HTTP ${HTTP_STATUS})." >&2
+              cat release.json >&2
+              exit 1
+          fi
+
+          # Asset hochladen.
+          UPLOAD_URL="${UPLOAD_URL%%{?*}"
+          STATUS=$(curl -s -o upload.json -w "%{http_code}" \
+            -X POST \
+            -H "${AUTH}" -H "${ACCEPT}" \
+            -H "Content-Type: application/octet-stream" \
+            "${UPLOAD_URL}?name=${ASSET_NAME}" \
+            --data-binary "@${ASSET_NAME}")
+          if [ "${STATUS}" -lt 200 ] || [ "${STATUS}" -ge 300 ]; then
+              echo "Fehler: Hochladen des Assets schlug fehl (HTTP ${STATUS})." >&2
+              cat upload.json >&2
+              exit 1
+          fi

@@ -79,13 +79,35 @@ in Oberfläche und README und wird nicht abgeschwächt.
 
 ## Eine Fassung veröffentlichen
 
-1. Version in `Cargo.toml` erhöhen, PR, Merge.
-2. CI-Lauf zu `main` abwarten; das Artefakt `SEPA-GiroCode-Generator-Plasma` enthält das Bundle.
-3. Release anlegen, Bundle als Asset anhängen.
-4. **SHA-256 aus der heruntergeladenen Datei** berechnen und in die Release-Notizen schreiben.
-5. `README.md`: Download-Link auf den **Tag** festlegen (nicht `releases/latest`) und Prüfsumme
-   ersetzen — im selben Durchgang, sonst zeigt die Startseite auf eine alte Datei.
-6. Leere Vorab-Releases ohne Datei entfernen; der Git-Tag bleibt.
+Zwei Stufen, beide ohne Handarbeit. Freigegeben von Markus ("da müssen wir das machen, was zu dem
+zweiteiligen Weg passt").
+
+**Stufe 1 — Testfassung, automatisch.** Jeder grüne Merge auf `main` löst
+`.github/workflows/vorabfassung.yml` aus. Der Lauf baut das Flatpak-Bundle und ersetzt die Datei im
+Release mit dem festen Tag `vorabfassung` (Titel „Vorabfassung (automatisch)", als Vorabfassung
+markiert). Der Download-Link bleibt dadurch unverändert:
+
+```
+https://github.com/markusdauner1974-droid/SEPA-GiroCode-Generator/releases/download/vorabfassung/SEPA-GiroCode-Generator-Plasma.flatpak
+```
+
+Der Release-Text nennt Commit, Datum, SHA-256 und Größe der gerade hinterlegten Datei. Diese Stufe
+ist zum Testen gedacht; sie erscheint nicht im `README.md`.
+
+**Stufe 2 — Fassung für Anwender, gesammelt.** Erst auf Zuruf:
+
+1. Release-PR: Version in `Cargo.toml` erhöhen und `packaging/release-notes/<tag>.md` mit den
+   deutschen Notizen anlegen. Version und Beschreibung liegen zusammen in einem PR — sie können
+   nicht auseinanderlaufen. Markus mergt.
+2. Tag setzen und pushen (`v<version>`). `.github/workflows/release.yml` prüft, dass Tag und
+   `Cargo.toml` übereinstimmen und die Notizdatei existiert, baut das Bundle, berechnet die SHA-256
+   aus der fertigen Datei und legt das Release samt Asset an.
+3. README-PR: Ein Skript ersetzt den Block zwischen `<!-- release:begin -->` und
+   `<!-- release:end -->` (Tag, Prüfsumme, Größe). Diesen PR öffnet der Agent mit dem Agenten-Token,
+   nicht der Workflow — PRs aus dem eingebauten `GITHUB_TOKEN` lösen keine CI aus und könnten den
+   Pflicht-Check `build` nie erfüllen. Markus mergt.
+4. Leere Vorab-Releases ohne Datei entfernen; der Git-Tag bleibt. Merges macht ausschließlich Markus,
+   nie automatisch.
 
 ## Wie dieses Projekt entstanden ist
 
