@@ -1,10 +1,27 @@
-<img align="right" width="128" src="packaging/io.github.markusdauner1974_droid.SepaGiroCodeGenerator.png" alt="Symbol der Anwendung: QR-Code mit gelbem Kreis und G€">
+<p align="center">
+  <img src="packaging/io.github.markusdauner1974_droid.SepaGiroCodeGenerator.png" width="168" alt="Symbol der Anwendung: QR-Code mit gelbem Kreis und G€">
+</p>
 
-# SEPA-GiroCode-Generator
+<h1 align="center">SEPA-GiroCode-Generator</h1>
 
-**Aus einer Rechnung wird ein scanbarer GiroCode.** Rechnung ins Fenster ziehen, erkannte Zahlungsdaten mit dem Original vergleichen, Code mit der Banking-App scannen. Alles läuft auf dem eigenen Rechner — keine Anmeldung, kein Konto, keine Cloud.
+<p align="center">
+  <strong>Aus einer Rechnung wird ein scanbarer GiroCode.</strong><br>
+  Rechnung ins Fenster ziehen, erkannte Zahlungsdaten mit dem Original vergleichen,
+  Code mit der Banking-App scannen.<br>
+  Alles läuft auf dem eigenen Rechner — keine Anmeldung, kein Konto, keine Cloud.
+</p>
 
-Linux-Desktopanwendung · GiroCode nach EPC-Standard · Euro-Überweisungen
+<p align="center">
+  <a href="https://github.com/markusdauner1974-droid/SEPA-GiroCode-Generator/releases/latest/download/SEPA-GiroCode-Generator-Plasma.flatpak"><strong>Flatpak herunterladen</strong></a>
+  ·
+  <a href="https://github.com/markusdauner1974-droid/SEPA-GiroCode-Generator/releases">Alle Versionen</a>
+  ·
+  <a href="#selbst-bauen">Selbst bauen</a>
+</p>
+
+<p align="center">
+  Linux-Desktopanwendung · GiroCode nach EPC-Standard · Euro-Überweisungen
+</p>
 
 ---
 
@@ -24,12 +41,15 @@ Linux-Desktopanwendung · GiroCode nach EPC-Standard · Euro-Überweisungen
 
 ## Installieren
 
-Die Flatpak-Fassung bringt alle Bibliotheken und beide OCR-Sprachmodelle mit:
+**[Flatpak herunterladen](https://github.com/markusdauner1974-droid/SEPA-GiroCode-Generator/releases/latest/download/SEPA-GiroCode-Generator-Plasma.flatpak)** — die Fassung bringt alle Bibliotheken und beide OCR-Sprachmodelle mit, du brauchst sonst nichts zu installieren.
 
 ```sh
+curl -LO https://github.com/markusdauner1974-droid/SEPA-GiroCode-Generator/releases/latest/download/SEPA-GiroCode-Generator-Plasma.flatpak
 flatpak install --user SEPA-GiroCode-Generator-Plasma.flatpak
 flatpak run io.github.markusdauner1974_droid.SepaGiroCodeGenerator
 ```
+
+Ältere und neuere Fassungen liegen unter **[Releases](https://github.com/markusdauner1974-droid/SEPA-GiroCode-Generator/releases)**. Der Flatpak-Quelltext (Manifest, App-ID, Berechtigungen) steht in `io.github.markusdauner1974_droid.SepaGiroCodeGenerator.yml` — damit lässt sich das Bundle auch selbst bauen.
 
 Im Flatpak öffnet der Dateidialog über das Desktop-Portal. Ziehen aus **Dokumente** und **Downloads** funktioniert direkt; Dateien aus anderen Ordnern über *Datei → Öffnen*.
 
