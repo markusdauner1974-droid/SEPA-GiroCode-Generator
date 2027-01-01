@@ -73,7 +73,28 @@ endif()
 
 file(READ "${TEST_README}" UPDATED_CONTENT)
 
-# (c) Ausserhalb der beiden markierten Bloecke darf sich kein Byte geaendert haben.
+# (c) Die aktualisierte Datei muss sich tatsaechlich vom Original unterscheiden.
+if(UPDATED_CONTENT STREQUAL ORIGINAL_CONTENT)
+    message(FATAL_ERROR "UPDATED_CONTENT unterscheidet sich nicht vom Original: Das Skript hat die markierten Bloecke nicht ersetzt.")
+endif()
+
+# (d) Die Werte, die das Skript einsetzen soll, muessen im Inhalt stehen.
+set(FORMATTED_SIZE "11,77 MB")
+set(EXPECTED_URL "https://github.com/markusdauner1974-droid/SEPA-GiroCode-Generator/releases/download/${TEST_TAG}/SEPA-GiroCode-Generator-Plasma.flatpak")
+
+foreach(NEEDLE IN ITEMS "${TEST_TAG}" "${FORMATTED_SIZE}" "${TEST_SHA}")
+    string(FIND "${UPDATED_CONTENT}" "${NEEDLE}" NEEDLE_POS)
+    if(NEEDLE_POS EQUAL -1)
+        message(FATAL_ERROR "UPDATED_CONTENT enthaelt den erwarteten Wert '${NEEDLE}' nicht.")
+    endif()
+endforeach()
+
+string(FIND "${UPDATED_CONTENT}" "${EXPECTED_URL}" URL_POS)
+if(URL_POS EQUAL -1)
+    message(FATAL_ERROR "UPDATED_CONTENT enthaelt die erwartete Download-URL '${EXPECTED_URL}' nicht.")
+endif()
+
+# (e) Ausserhalb der beiden markierten Bloecke darf sich kein Byte geaendert haben.
 # Dazu werden die drei Aussenbereiche (vor Badge, zwischen Badge und Release,
 # nach Release) aus Original und Kopie extrahiert und verglichen.
 set(BADGE_BEGIN "<!-- release-badge:begin -->")
@@ -127,4 +148,4 @@ if(NOT ORIG_SUFFIX STREQUAL UPD_SUFFIX)
     message(FATAL_ERROR "Bereich nach <!-- release:end --> hat sich geaendert.")
 endif()
 
-message(STATUS "README-Update an echter README.md funktioniert: Marker stehen allein auf einer Zeile, das Skript lief erfolgreich und ausserhalb der markierten Bloecke wurde nichts veraendert.")
+message(STATUS "README-Update an echter README.md funktioniert: Marker stehen allein auf einer Zeile, das Skript lief erfolgreich, die markierten Bloecke wurden ersetzt, die erwarteten Werte und Download-URL stehen im Inhalt und ausserhalb der markierten Bloecke wurde nichts veraendert.")
