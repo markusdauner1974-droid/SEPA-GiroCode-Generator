@@ -8,6 +8,25 @@ pkg_check_modules(PDF REQUIRED IMPORTED_TARGET poppler-glib cairo cairo-gobject 
 find_library(TESSERACT_LIBRARY NAMES tesseract REQUIRED)
 find_program(CARGO_EXECUTABLE cargo REQUIRED)
 
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml" CARGO_TOML_CONTENT)
+# Cargo.toml ist die einzige Versionsquelle: Aenderungen daran muessen ein
+# Neu-Konfigurieren ausloesen, sonst baut ein laufendes Build-Verzeichnis
+# weiter mit der alten GIRO_VERSION.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml")
+
+# Nur den [package]-Abschnitt durchsuchen und die Zeile verankern. Unverankert
+# wuerde auch "rust-version = \"1.85\"" oder eine version-Angabe aus
+# [dependencies] treffen und als Projektversion durchgehen.
+string(REGEX MATCH "\\[package\\][^[]*" CARGO_PACKAGE_SECTION "${CARGO_TOML_CONTENT}")
+set(CARGO_PACKAGE_SECTION "\n${CARGO_PACKAGE_SECTION}")
+string(REGEX MATCH "\n[ \t]*version[ \t]*=[ \t]*\"([^\"]+)\"" _ "${CARGO_PACKAGE_SECTION}")
+set(GIRO_VERSION "${CMAKE_MATCH_1}")
+# Der Treffer muss wie eine Versionsnummer aussehen (Ziffern und Punkt).
+if(NOT GIRO_VERSION MATCHES "^[0-9]+(\\.[0-9]+)+")
+    message(FATAL_ERROR "Konnte die Version aus dem [package]-Abschnitt von Cargo.toml nicht auslesen (gefunden: '${GIRO_VERSION}').")
+endif()
+
 option(GIRO_OFFLINE "Build from vendored Rust dependencies" OFF)
 if(GIRO_OFFLINE)
     set(CARGO_FLAGS --locked --offline)
@@ -44,6 +63,7 @@ add_custom_target(giro_licenses ALL DEPENDS "${RUST_LICENSE_REPORT}")
 qt_add_executable(rechnung-zu-girocode plasma/main.cpp plasma/preview.cpp)
 add_dependencies(rechnung-zu-girocode giro_core giro_licenses)
 target_compile_features(rechnung-zu-girocode PRIVATE cxx_std_17)
+target_compile_definitions(rechnung-zu-girocode PRIVATE GIRO_VERSION="${GIRO_VERSION}")
 target_link_options(rechnung-zu-girocode PRIVATE "LINKER:--gc-sections")
 target_link_libraries(rechnung-zu-girocode PRIVATE Qt6::Widgets Qt6::Concurrent
     "${RUST_LIBRARY}" PkgConfig::PDF "${TESSERACT_LIBRARY}" Threads::Threads ${CMAKE_DL_LIBS})
@@ -65,6 +85,7 @@ if(BUILD_TESTING)
     qt_add_executable(giro-ui-test plasma/ui_test.cpp plasma/preview.cpp)
     add_dependencies(giro-ui-test giro_core giro_licenses)
     target_compile_features(giro-ui-test PRIVATE cxx_std_17)
+    target_compile_definitions(giro-ui-test PRIVATE GIRO_VERSION="${GIRO_VERSION}")
     target_link_options(giro-ui-test PRIVATE "LINKER:--gc-sections")
     target_link_libraries(giro-ui-test PRIVATE Qt6::Widgets Qt6::Concurrent Qt6::Test
         "${RUST_LIBRARY}" PkgConfig::PDF "${TESSERACT_LIBRARY}" Threads::Threads ${CMAKE_DL_LIBS})
