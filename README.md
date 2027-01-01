@@ -12,7 +12,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/markusdauner1974-droid/SEPA-GiroCode-Generator/releases/latest/download/SEPA-GiroCode-Generator-Plasma.flatpak"><strong>Flatpak herunterladen</strong></a>
+  <a href="https://github.com/markusdauner1974-droid/SEPA-GiroCode-Generator/releases/download/v0.1.0-alpha.2/SEPA-GiroCode-Generator-Plasma.flatpak"><strong>Flatpak herunterladen</strong></a>
+  <sub>v0.1.0-alpha.2</sub>
   ·
   <a href="https://github.com/markusdauner1974-droid/SEPA-GiroCode-Generator/releases">Alle Versionen</a>
   ·
@@ -41,15 +42,24 @@
 
 ## Installieren
 
-**[Flatpak herunterladen](https://github.com/markusdauner1974-droid/SEPA-GiroCode-Generator/releases/latest/download/SEPA-GiroCode-Generator-Plasma.flatpak)** — die Fassung bringt alle Bibliotheken und beide OCR-Sprachmodelle mit, du brauchst sonst nichts zu installieren.
+**[SEPA-GiroCode-Generator-Plasma.flatpak](https://github.com/markusdauner1974-droid/SEPA-GiroCode-Generator/releases/download/v0.1.0-alpha.2/SEPA-GiroCode-Generator-Plasma.flatpak)** (9,3 MB, Fassung `v0.1.0-alpha.2`) — die Fassung bringt alle Bibliotheken und beide OCR-Sprachmodelle mit, du brauchst sonst nichts zu installieren.
+
+Laden, Prüfsumme vergleichen, installieren:
 
 ```sh
-curl -LO https://github.com/markusdauner1974-droid/SEPA-GiroCode-Generator/releases/latest/download/SEPA-GiroCode-Generator-Plasma.flatpak
+curl -LO https://github.com/markusdauner1974-droid/SEPA-GiroCode-Generator/releases/download/v0.1.0-alpha.2/SEPA-GiroCode-Generator-Plasma.flatpak
+
+echo "f0d17e30d469f9d92928a921e4e719268c8d5a0279eec3baa2a69aa43d51ea31  SEPA-GiroCode-Generator-Plasma.flatpak" | sha256sum -c -
+
 flatpak install --user SEPA-GiroCode-Generator-Plasma.flatpak
 flatpak run io.github.markusdauner1974_droid.SepaGiroCodeGenerator
 ```
 
-Ältere und neuere Fassungen liegen unter **[Releases](https://github.com/markusdauner1974-droid/SEPA-GiroCode-Generator/releases)**. Der Flatpak-Quelltext (Manifest, App-ID, Berechtigungen) steht in `io.github.markusdauner1974_droid.SepaGiroCodeGenerator.yml` — damit lässt sich das Bundle auch selbst bauen.
+Die Prüfsumme stammt aus genau dieser Datei: Sie wurde aus dem Release heruntergeladen und mit dem von der CI gebauten Bundle Byte für Byte verglichen. Sie steht auch in den Release-Notizen. Lädt jemand die Datei erneut und ändert sich ein einziges Byte, bricht `sha256sum -c -` ab, bevor irgendetwas installiert wird.
+
+**Neuere Fassungen** liegen unter **[Releases](https://github.com/markusdauner1974-droid/SEPA-GiroCode-Generator/releases)** — dort steht zu jeder Fassung die eigene Prüfsumme. Die Adresse hier ist bewusst auf `v0.1.0-alpha.2` festgelegt und nicht auf „latest", damit sich die Datei hinter dem Link nicht unbemerkt austauschen lässt.
+
+Der Flatpak-Quelltext (Manifest, App-ID, Berechtigungen) steht in `io.github.markusdauner1974_droid.SepaGiroCodeGenerator.yml` — damit lässt sich das Bundle auch selbst bauen.
 
 Im Flatpak öffnet der Dateidialog über das Desktop-Portal. Ziehen aus **Dokumente** und **Downloads** funktioniert direkt; Dateien aus anderen Ordnern über *Datei → Öffnen*.
 
