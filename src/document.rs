@@ -1,4 +1,4 @@
-use std::{ffi::OsStr, path::Path};
+use std::{ffi::OsStr, fs::File, io::Read, path::Path};
 use image::{DynamicImage, GenericImageView};
 use glib::translate::ToGlibPtr;
 use crate::selection::{self, Word};
@@ -123,12 +123,39 @@ fn render(page: &poppler::Page, width: f64, height: f64, long_edge: f64) -> Resu
     image::load_from_memory(&bytes).map_err(|e| e.to_string())
 }
 
+fn is_pdf(path: &Path) -> bool {
+    if path.extension().and_then(OsStr::to_str).is_some_and(|s| s.eq_ignore_ascii_case("pdf")) {
+        return true;
+    }
+    let mut header = [0u8; 4];
+    if let Ok(mut file) = File::open(path) {
+        if file.read_exact(&mut header).is_ok() && &header == b"%PDF" {
+            return true;
+        }
+    }
+    false
+}
+
+// Reads an image file without relying on its file name: the format is guessed
+// from the content, matching what the Plasma window accepts (extensionless
+// PNG/JPEG files dropped from a mail client have no usable suffix).
+fn decode_image(path: &Path) -> Result<DynamicImage, String> {
+    use image::ImageDecoder;
+    let mut decoder = image::ImageReader::open(path).map_err(|e| e.to_string())?
+        .with_guessed_format().map_err(|e| e.to_string())?
+        .into_decoder().map_err(|e| e.to_string())?;
+    let orientation = decoder.orientation().map_err(|e| e.to_string())?;
+    let mut image = DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
+    image.apply_orientation(orientation);
+    Ok(image)
+}
+
 pub fn load(path: &Path, force_ocr: bool) -> Result<(Vec<Page>, String), String> {
     let path = path.canonicalize().map_err(|e| e.to_string())?;
     let mut pages = Vec::new();
     let mut text = String::new();
     let mut ocr = None;
-    if path.extension().and_then(OsStr::to_str).is_some_and(|s| s.eq_ignore_ascii_case("pdf")) {
+    if is_pdf(&path) {
         let uri = glib::filename_to_uri(&path, None).map_err(|e| e.to_string())?;
         let doc = poppler::Document::from_file(uri.as_str(), None).map_err(|e| e.to_string())?;
         for index in 0..doc.n_pages() {
@@ -151,12 +178,7 @@ pub fn load(path: &Path, force_ocr: bool) -> Result<(Vec<Page>, String), String>
             pages.push(Page { image, words });
         }
     } else {
-        use image::ImageDecoder;
-        let mut decoder = image::ImageReader::open(&path).map_err(|e| e.to_string())?
-            .into_decoder().map_err(|e| e.to_string())?;
-        let orientation = decoder.orientation().map_err(|e| e.to_string())?;
-        let mut image = DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
-        image.apply_orientation(orientation);
+        let mut image = decode_image(&path)?;
         let (width, height) = image.dimensions();
         if width.max(height) > 3200 { image = image.thumbnail(3200, 3200); }
         let (part, words) = recognize(&mut ocr, &image)?;
@@ -252,6 +274,60 @@ mod library_tests {
         assert!(text.contains("Muster Heiztechnik"), "{text:?}");
         assert!(text.contains("Muster Abrechnung"), "{text:?}");
         assert!(words.iter().any(|word| word.text == "Heiztechnik" && word.bounds.is_positive()));
+    }
+
+    fn temp_image_path(name: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("giro-{}-{}", std::process::id(), name))
+    }
+
+    #[test]
+    fn reads_extensionless_png_without_file_extension() {
+        let surface = cairo::ImageSurface::create(cairo::Format::Rgb24, 530, 120).unwrap();
+        let cr = cairo::Context::new(&surface).unwrap();
+        cr.set_source_rgb(1., 1., 1.);
+        cr.paint().unwrap();
+        cr.set_source_rgb(0., 0., 0.);
+        cr.set_font_size(46.);
+        cr.move_to(20., 80.);
+        cr.show_text("Rechnung 123").unwrap();
+        let mut bytes = Vec::new();
+        surface.write_to_png(&mut bytes).unwrap();
+        let path = temp_image_path("rechnung-png");
+        assert!(path.extension().is_none());
+        std::fs::write(&path, &bytes).unwrap();
+        assert!(!is_pdf(&path));
+        let (pages, text) = load(&path, false).unwrap();
+        std::fs::remove_file(&path).ok();
+        assert!(text.contains("Rechnung 123"), "{text:?}");
+        assert_eq!(pages.len(), 1);
+        assert!(pages[0].image.width() > 0);
+    }
+
+    #[test]
+    fn reads_extensionless_jpeg_without_file_extension() {
+        let surface = cairo::ImageSurface::create(cairo::Format::Rgb24, 530, 120).unwrap();
+        let cr = cairo::Context::new(&surface).unwrap();
+        cr.set_source_rgb(1., 1., 1.);
+        cr.paint().unwrap();
+        cr.set_source_rgb(0., 0., 0.);
+        cr.set_font_size(46.);
+        cr.move_to(20., 80.);
+        cr.show_text("Rechnung 123").unwrap();
+        let mut png = Vec::new();
+        surface.write_to_png(&mut png).unwrap();
+        let image = image::load_from_memory(&png).unwrap();
+        let mut jpeg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut std::io::Cursor::new(&mut jpeg), 92)
+            .encode_image(&image).unwrap();
+        let path = temp_image_path("rechnung-jpeg");
+        assert!(path.extension().is_none());
+        std::fs::write(&path, &jpeg).unwrap();
+        assert!(!is_pdf(&path));
+        let (pages, text) = load(&path, false).unwrap();
+        std::fs::remove_file(&path).ok();
+        assert!(text.contains("Rechnung 123"), "{text:?}");
+        assert_eq!(pages.len(), 1);
+        assert!(pages[0].image.width() > 0);
     }
 
     #[test]
