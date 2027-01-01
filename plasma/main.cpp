@@ -3,6 +3,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
 #include <QDesktopServices>
@@ -15,6 +16,7 @@
 #include <QFileInfo>
 #include <QFutureWatcher>
 #include <QGroupBox>
+#include <QHash>
 #include <QIcon>
 #include <QImage>
 #include <QJsonArray>
@@ -81,6 +83,42 @@ QString displayIban(const QString &value)
     }
     return result;
 }
+
+QString unsupportedDropMessage()
+{
+    return QCoreApplication::translate("Window",
+        "Diese Datei wird nicht unterstützt. Bitte eine PDF- oder Bilddatei ablegen.");
+}
+
+QString busyDropMessage()
+{
+    return QCoreApplication::translate("Window",
+        "Eine Rechnung wird bereits gelesen. Bitte warten, bis der Vorgang abgeschlossen ist.");
+}
+
+// Was mit einem abgelegten Element geschieht. DragEnter, DragMove und Drop
+// benutzen dieselbe Entscheidung, damit Annahme und Meldung nie auseinanderlaufen.
+enum class DropAction { Ignore, Accept, Busy, Reject };
+
+struct DropDecision {
+    DropAction action = DropAction::Ignore;
+    QString message;
+};
+
+DropDecision decideDrop(bool supportedFile, bool busy)
+{
+    if (!supportedFile)
+        return {DropAction::Reject, unsupportedDropMessage()};
+    if (busy)
+        return {DropAction::Busy, busyDropMessage()};
+    return {DropAction::Accept, QString()};
+}
+
+#ifdef GIRO_UI_TEST
+// Nur im UI-Test: zählt, wie oft der Dateiinhalt tatsächlich geprüft wurde,
+// damit ein DragMove ohne erneutes Lesen der Datei nachweisbar ist.
+int contentChecks = 0;
+#endif
 }
 
 class Window : public QMainWindow {
@@ -364,59 +402,54 @@ protected:
     bool eventFilter(QObject *object, QEvent *event) override
     {
         auto *widget = qobject_cast<QWidget *>(object);
-        if (widget && (widget == this || isAncestorOf(widget)) && widget->window() == this &&
-            (event->type() == QEvent::DragEnter || event->type() == QEvent::DragMove || event->type() == QEvent::Drop)) {
-            auto *drop = static_cast<QDropEvent *>(event);
-            const auto urls = drop->mimeData()->urls();
-            if (urls.size() == 1) {
-                const QUrl &url = urls.front();
-                if (supported(url)) {
-                    if (watcher.isRunning()) {
-                        drop->ignore();
-                        return true;
-                    }
-                    drop->acceptProposedAction();
-                    if (event->type() == QEvent::Drop)
-                        openFile(url.toLocalFile());
-                    return true;
-                }
-                drop->ignore();
-                notice->setText(tr("Diese Datei wird nicht unterstützt. Bitte eine PDF- oder Bilddatei ablegen."));
-                return true;
-            }
+        const bool ours = widget && (widget == this || isAncestorOf(widget)) &&
+                          widget->window() == this;
+        if (!ours)
+            return QMainWindow::eventFilter(object, event);
+        if (event->type() == QEvent::DragLeave) {
+            // Eine neue Ziehbewegung beginnt immer mit DragEnter; damit ist das
+            // Leeren hier ausreichend, um keine veralteten Entscheidungen zu halten.
+            supportedCache.clear();
+            const bool handled = handledDrag;
+            handledDrag = false;
+            // Kind-Widgets haben den DragEnter nie gesehen; ihnen den DragLeave
+            // vorzuenthalten erspart ihnen eine Warnung über einen fehlenden Start.
+            return handled ? true : QMainWindow::eventFilter(object, event);
         }
-        return QMainWindow::eventFilter(object, event);
+        if (event->type() != QEvent::DragEnter && event->type() != QEvent::DragMove &&
+            event->type() != QEvent::Drop)
+            return QMainWindow::eventFilter(object, event);
+        auto *drop = static_cast<QDropEvent *>(event);
+        const auto urls = drop->mimeData()->urls();
+        if (urls.size() != 1)
+            return QMainWindow::eventFilter(object, event);
+        // Der Dateiinhalt wird nur beim ersten Kontakt (DragEnter) und beim Drop
+        // gelesen. DragMove läuft im Sekundentakt und nutzt die geprüfte Entscheidung.
+        if (event->type() == QEvent::DragEnter)
+            supportedCache.clear();
+        const QUrl &url = urls.front();
+        const DropDecision decision = decideDrop(isSupported(url), watcher.isRunning());
+        if (!decision.message.isEmpty())
+            notice->setText(decision.message);
+        handledDrag = true;
+        if (decision.action == DropAction::Accept) {
+            drop->acceptProposedAction();
+            if (event->type() == QEvent::Drop) {
+                supportedCache.clear();
+                handledDrag = false;
+                openFile(url.toLocalFile());
+            }
+        } else {
+            drop->ignore();
+            if (event->type() == QEvent::Drop)
+                handledDrag = false;
+        }
+        return true;
     }
 
-    void dragEnterEvent(QDragEnterEvent *event) override
-    {
-        const auto urls = event->mimeData()->urls();
-        if (urls.size() == 1) {
-            if (supported(urls.front()) && !watcher.isRunning()) {
-                event->acceptProposedAction();
-            } else {
-                event->ignore();
-                notice->setText(tr("Diese Datei wird nicht unterstützt. Bitte eine PDF- oder Bilddatei ablegen."));
-            }
-        }
-    }
+    void dragEnterEvent(QDragEnterEvent *event) override { handleDropEvent(event); }
 
-    void dropEvent(QDropEvent *event) override
-    {
-        const auto urls = event->mimeData()->urls();
-        if (urls.size() == 1) {
-            const QUrl &url = urls.front();
-            if (supported(url)) {
-                if (!watcher.isRunning()) {
-                    event->acceptProposedAction();
-                    openFile(url.toLocalFile());
-                }
-            } else {
-                event->ignore();
-                notice->setText(tr("Diese Datei wird nicht unterstützt. Bitte eine PDF- oder Bilddatei ablegen."));
-            }
-        }
-    }
+    void dropEvent(QDropEvent *event) override { handleDropEvent(event); }
 
     void closeEvent(QCloseEvent *event) override
     {
@@ -426,6 +459,46 @@ protected:
     }
 
 private:
+    // Der Dateiinhalt wird pro Ziehbewegung nur einmal geprüft: DragMove kommt
+    // mehrfach pro Sekunde und darf keine Datei öffnen.
+    bool isSupported(const QUrl &url)
+    {
+        const QString key = url.toString();
+        const auto cached = supportedCache.constFind(key);
+        if (cached != supportedCache.constEnd())
+            return cached.value();
+#ifdef GIRO_UI_TEST
+        ++contentChecks;
+#endif
+        const bool result = supported(url);
+        supportedCache.insert(key, result);
+        return result;
+    }
+
+    // Gemeinsamer Weg für DragEnter und Drop der Fenster-Overrides; der
+    // Anwendungs-Eventfilter benutzt dieselbe Entscheidung.
+    void handleDropEvent(QDropEvent *event)
+    {
+        const auto urls = event->mimeData()->urls();
+        if (urls.size() != 1)
+            return;
+        if (event->type() == QEvent::DragEnter)
+            supportedCache.clear();
+        const QUrl &url = urls.front();
+        const DropDecision decision = decideDrop(isSupported(url), watcher.isRunning());
+        if (!decision.message.isEmpty())
+            notice->setText(decision.message);
+        if (decision.action != DropAction::Accept) {
+            event->ignore();
+            return;
+        }
+        event->acceptProposedAction();
+        if (event->type() == QEvent::Drop) {
+            supportedCache.clear();
+            openFile(url.toLocalFile());
+        }
+    }
+
     void openDialog()
     {
         const QString chosen = QFileDialog::getOpenFileName(this, tr("Rechnung öffnen"),
@@ -541,6 +614,8 @@ private:
 
     QSettings settings;
     QFutureWatcher<Document> watcher;
+    QHash<QString, bool> supportedCache;
+    bool handledDrag = false;
     Document document;
     QString filename, currentPath;
     int index = 0;

@@ -2,6 +2,8 @@
 #include "main.cpp"
 
 #include <QClipboard>
+#include <QFont>
+#include <QImage>
 #include <QPainter>
 #include <QPdfWriter>
 #include <QTemporaryDir>
@@ -13,6 +15,9 @@ private slots:
     void openEditAndGenerate();
     void dropInvoiceOnPreviewAndField();
     void dropExtensionlessPdf();
+    void dropExtensionlessImage();
+    void dragMoveDoesNotRereadFile();
+    void busyDropNeverReportsUnsupported();
     void dropUnsupportedFileShowsNotice();
     void dropUnreadableFileShowsNotice();
 };
@@ -173,6 +178,137 @@ void PlasmaWorkflow::dropExtensionlessPdf()
     QTRY_COMPARE(amount->text(), QString("99,99"));
 }
 
+void PlasmaWorkflow::dropExtensionlessImage()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    // Wie ein Mail-Client: PNG ohne Dateiendung in /tmp.
+    const QString path = temp.filePath("bild");
+    QVERIFY(QFileInfo(path).suffix().isEmpty());
+    QImage image(1000, 300, QImage::Format_RGB32);
+    image.fill(Qt::white);
+    {
+        QPainter painter(&image);
+        painter.setPen(Qt::black);
+        painter.setFont(QFont(QStringLiteral("DejaVu Sans"), 34));
+        painter.drawText(30, 70, QStringLiteral("Empfänger: Beispiel GmbH"));
+        painter.drawText(30, 140, QStringLiteral("IBAN: DE89 3704 0044 0532 0130 00"));
+        painter.drawText(30, 210, QStringLiteral("Zahlbetrag: 77,77"));
+    }
+    QVERIFY(image.save(path, "PNG"));
+    QVERIFY(supported(QUrl::fromLocalFile(path)));
+
+    Window window;
+    window.show();
+    auto *preview = window.findChild<QGraphicsView *>();
+    auto *amount = window.findChild<QLineEdit *>("paymentField3");
+    auto *notice = window.findChild<QLabel *>("noticeLabel");
+    QVERIFY(preview && amount && notice);
+
+    QMimeData mime;
+    mime.setUrls({QUrl::fromLocalFile(path)});
+    QDragEnterEvent enter(QPoint(5, 5), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(preview->viewport(), &enter);
+    QVERIFY(enter.isAccepted());
+    QDropEvent drop(QPointF(5, 5), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(preview->viewport(), &drop);
+    QVERIFY(drop.isAccepted());
+    QTRY_COMPARE(amount->text(), QString("77,77"));
+    QVERIFY(notice->text() != unsupportedDropMessage());
+}
+
+void PlasmaWorkflow::dragMoveDoesNotRereadFile()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath("rechnung");
+    {
+        QPdfWriter pdf(path);
+        pdf.setResolution(72);
+        QPainter painter(&pdf);
+        painter.drawText(30, 42, QStringLiteral("Empfänger: Beispiel GmbH"));
+        QVERIFY(painter.end());
+    }
+
+    Window window;
+    window.show();
+    auto *preview = window.findChild<QGraphicsView *>();
+    QVERIFY(preview);
+    contentChecks = 0;
+
+    QMimeData mime;
+    mime.setUrls({QUrl::fromLocalFile(path)});
+    QDragEnterEvent enter(QPoint(5, 5), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(preview->viewport(), &enter);
+    QVERIFY(enter.isAccepted());
+    QCOMPARE(contentChecks, 1);
+
+    // DragMove kommt während einer Ziehbewegung mehrfach: kein weiteres Lesen.
+    for (int move = 2; move <= 5; ++move) {
+        QDragMoveEvent dragMove(QPoint(move, move), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(preview->viewport(), &dragMove);
+        QVERIFY(dragMove.isAccepted());
+        QCOMPARE(contentChecks, 1);
+    }
+
+    // Ein neuer Zug (DragLeave plus DragEnter) prüft den Inhalt wieder.
+    QDragLeaveEvent leave;
+    QApplication::sendEvent(preview->viewport(), &leave);
+    QDragEnterEvent again(QPoint(5, 5), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(preview->viewport(), &again);
+    QVERIFY(again.isAccepted());
+    QCOMPARE(contentChecks, 2);
+}
+
+void PlasmaWorkflow::busyDropNeverReportsUnsupported()
+{
+    // Regel direkt geprüft: unterstützt und beschäftigt darf nie die
+    // Meldung "wird nicht unterstützt" erzeugen.
+    QCOMPARE(decideDrop(true, false).action, DropAction::Accept);
+    QVERIFY(decideDrop(true, false).message.isEmpty());
+    QCOMPARE(decideDrop(true, true).action, DropAction::Busy);
+    QCOMPARE(decideDrop(true, true).message, busyDropMessage());
+    QVERIFY(decideDrop(true, true).message != unsupportedDropMessage());
+    QCOMPARE(decideDrop(false, true).action, DropAction::Reject);
+    QCOMPARE(decideDrop(false, true).message, unsupportedDropMessage());
+
+    // Und in der laufenden Anwendung: bei aktivem Ladevorgang ein zweites
+    // unterstütztes Element aufziehen, die Meldung bleibt eine Beschäftigt-Meldung.
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QString first = temp.filePath("gross");
+    QImage big(3000, 2200, QImage::Format_RGB32);
+    big.fill(Qt::white);
+    {
+        QPainter painter(&big);
+        painter.setPen(Qt::black);
+        painter.setFont(QFont(QStringLiteral("DejaVu Sans"), 60));
+        painter.drawText(60, 160, QStringLiteral("Empfänger: Beispiel GmbH"));
+        painter.drawText(60, 320, QStringLiteral("IBAN: DE89 3704 0044 0532 0130 00"));
+        painter.drawText(60, 480, QStringLiteral("Zahlbetrag: 11,11"));
+        for (int line = 0; line < 40; ++line)
+            painter.drawText(60, 640 + line * 38, QStringLiteral("Rechnungsposition Nummer %1").arg(line));
+    }
+    QVERIFY(big.save(first, "PNG"));
+
+    Window window;
+    window.show();
+    auto *notice = window.findChild<QLabel *>("noticeLabel");
+    auto *preview = window.findChild<QGraphicsView *>();
+    QVERIFY(notice && preview);
+    window.openFile(first);
+
+    QMimeData mime;
+    mime.setUrls({QUrl::fromLocalFile(first)});
+    QDragEnterEvent enter(QPoint(5, 5), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(preview->viewport(), &enter);
+    QVERIFY(notice->text() != unsupportedDropMessage());
+    if (!enter.isAccepted())
+        QCOMPARE(notice->text(), busyDropMessage());
+    QTRY_VERIFY(notice->text() != tr("Rechnung wird gelesen …"));
+    QVERIFY(notice->text() != unsupportedDropMessage());
+}
+
 void PlasmaWorkflow::dropUnsupportedFileShowsNotice()
 {
     QTemporaryDir temp;
@@ -193,7 +329,8 @@ void PlasmaWorkflow::dropUnsupportedFileShowsNotice()
     QDragEnterEvent enter(QPoint(5, 5), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(&window, &enter);
     QVERIFY(!enter.isAccepted());
-    QCOMPARE(notice->text(), QString(tr("Diese Datei wird nicht unterstützt. Bitte eine PDF- oder Bilddatei ablegen.")));
+    QCOMPARE(notice->text(), unsupportedDropMessage());
+    QVERIFY(notice->text().contains(QStringLiteral("nicht unterstützt")));
 }
 
 void PlasmaWorkflow::dropUnreadableFileShowsNotice()
