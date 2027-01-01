@@ -12,8 +12,10 @@
 </p>
 
 <p align="center">
+<!-- release-badge:begin -->
   <a href="https://github.com/markusdauner1974-droid/SEPA-GiroCode-Generator/releases/download/v0.1.0-alpha.3/SEPA-GiroCode-Generator-Plasma.flatpak"><strong>Flatpak herunterladen</strong></a>
   <sub>v0.1.0-alpha.3</sub>
+<!-- release-badge:end -->
   ·
   <a href="https://github.com/markusdauner1974-droid/SEPA-GiroCode-Generator/releases">Alle Versionen</a>
   ·

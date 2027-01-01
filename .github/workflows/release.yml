@@ -2,7 +2,11 @@ name: Release
 on:
   push:
     tags:
-      - 'v*'
+      - 'v[0-9]*'
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -71,12 +75,19 @@ jobs:
             echo "Groesse ${{ steps.bundle_info.outputs.size }} Bytes"
           } >> "$NOTES_FILE"
 
-      - name: GitHub-Release anlegen und Asset anhaengen
+      - name: GitHub-Release anlegen oder aktualisieren und Asset anhaengen
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          gh release create "${GITHUB_REF_NAME}" \
-            --title "${GITHUB_REF_NAME}" \
-            --notes-file "packaging/release-notes/${GITHUB_REF_NAME}.md" \
-            "SEPA-GiroCode-Generator-Plasma.flatpak"
+          NOTES_FILE="packaging/release-notes/${GITHUB_REF_NAME}.md"
+          ASSET="SEPA-GiroCode-Generator-Plasma.flatpak"
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+              gh release edit "${GITHUB_REF_NAME}" --notes-file "${NOTES_FILE}"
+              gh release upload "${GITHUB_REF_NAME}" "${ASSET}" --clobber
+          else
+              gh release create "${GITHUB_REF_NAME}" \
+                --title "${GITHUB_REF_NAME}" \
+                --notes-file "${NOTES_FILE}" \
+                "${ASSET}"
+          fi

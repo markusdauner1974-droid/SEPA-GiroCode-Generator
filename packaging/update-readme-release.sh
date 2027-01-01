@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Ersetzt den Block zwischen <!-- release:begin --> und <!-- release:end -->
-# in README.md durch aktuelle Tag-, Groessen- und Pruefsummen-Angaben.
+# Ersetzt die beiden markierten Bloecke in README.md:
+#   <!-- release-badge:begin --> ... <!-- release-badge:end -->
+#   <!-- release:begin --> ... <!-- release:end -->
+# durch aktuelle Tag-, Download-, Groessen- und Pruefsummen-Angaben.
 #
 # Aufruf: update-readme-release.sh <readme> <tag> <groesse> <pruefsumme>
 
@@ -21,15 +23,14 @@ if [[ ! -f "${README}" ]]; then
     exit 1
 fi
 
-if ! grep -q "<!-- release:begin -->" "${README}"; then
-    echo "Fehler: Marker <!-- release:begin --> fehlt in ${README}." >&2
-    exit 1
-fi
-
-if ! grep -q "<!-- release:end -->" "${README}"; then
-    echo "Fehler: Marker <!-- release:end --> fehlt in ${README}." >&2
-    exit 1
-fi
+# Exakte Zeilenpruefung, damit eingerueckte Marker nicht stillschweigend akzeptiert werden.
+for marker in "<!-- release-badge:begin -->" "<!-- release-badge:end -->" \
+              "<!-- release:begin -->" "<!-- release:end -->"; do
+    if ! grep -qx "${marker}" "${README}"; then
+        echo "Fehler: Marker ${marker} fehlt oder steht nicht allein auf einer Zeile in ${README}." >&2
+        exit 1
+    fi
+done
 
 # Temporaere Datei im gleichen Verzeichnis, damit mv atomisch bleibt.
 TMP="${README}.tmp.$$"
@@ -41,11 +42,19 @@ trap cleanup EXIT
 
 RELEASE_URL="https://github.com/markusdauner1974-droid/SEPA-GiroCode-Generator/releases/download/${TAG}/SEPA-GiroCode-Generator-Plasma.flatpak"
 
-NEW_BLOCK=$(cat <<EOF
+BADGE_BLOCK=$(cat <<EOF
+<!-- release-badge:begin -->
+  <a href="${RELEASE_URL}"><strong>Flatpak herunterladen</strong></a>
+  <sub>${TAG}</sub>
+<!-- release-badge:end -->
+EOF
+)
+
+RELEASE_BLOCK=$(cat <<EOF
 <!-- release:begin -->
 ## Installieren
 
-**[SEPA-GiroCode-Generator-Plasma.flatpak](${RELEASE_URL})** (${GROESSE}, Fassung \`${TAG}\`) — die Fassung bringt alle Bibliotheken und beide OCR-Sprachmodelle mit, du brauchst sonst nichts zu installieren.
+|**[SEPA-GiroCode-Generator-Plasma.flatpak](${RELEASE_URL})** (${GROESSE}, Fassung \`${TAG}\`) — die Fassung bringt alle Bibliotheken und beide OCR-Sprachmodelle mit, du brauchst sonst nichts zu installieren.
 
 Laden, Prüfsumme vergleichen, installieren:
 
@@ -69,16 +78,17 @@ Im Flatpak öffnet der Dateidialog über das Desktop-Portal. Ziehen aus **Dokume
 EOF
 )
 
-awk -v block="${NEW_BLOCK}" '
-BEGIN { inside = 0; printed = 0 }
-/^<!-- release:begin -->$/ { print block; inside = 1; printed = 1; next }
-/^<!-- release:end -->$/ { inside = 0; next }
-!inside { print }
+awk -v badge="${BADGE_BLOCK}" -v release="${RELEASE_BLOCK}" '
+BEGIN { badge_printed = 0; release_printed = 0 }
+/^<!-- release-badge:begin -->$/ { print badge; badge_inside = 1; badge_printed = 1; next }
+/^<!-- release-badge:end -->$/ { badge_inside = 0; next }
+/^<!-- release:begin -->$/ { print release; release_inside = 1; release_printed = 1; next }
+/^<!-- release:end -->$/ { release_inside = 0; next }
+!badge_inside && !release_inside { print }
 END {
-    if (!printed) {
-        print "<!-- release:begin -->" > "/dev/stderr"
-        print block > "/dev/stderr"
-        print "<!-- release:end -->" > "/dev/stderr"
+    if (!badge_printed || !release_printed) {
+        print "Fehler: Mindestens ein Markerpaar wurde nicht auf einer eigenen Zeile gefunden." > "/dev/stderr"
+        exit 1
     }
 }
 ' "${README}" > "${TMP}"

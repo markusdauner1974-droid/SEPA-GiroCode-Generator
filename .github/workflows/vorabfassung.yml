@@ -5,6 +5,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+concurrency:
+  group: vorabfassung
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
