@@ -54,7 +54,7 @@ RELEASE_BLOCK=$(cat <<EOF
 <!-- release:begin -->
 ## Installieren
 
-|**[SEPA-GiroCode-Generator-Plasma.flatpak](${RELEASE_URL})** (${GROESSE}, Fassung \`${TAG}\`) — die Fassung bringt alle Bibliotheken und beide OCR-Sprachmodelle mit, du brauchst sonst nichts zu installieren.
+**[SEPA-GiroCode-Generator-Plasma.flatpak](${RELEASE_URL})** (${GROESSE}, Fassung \`${TAG}\`) — die Fassung bringt alle Bibliotheken und beide OCR-Sprachmodelle mit, du brauchst sonst nichts zu installieren.
 
 Laden, Prüfsumme vergleichen, installieren:
 

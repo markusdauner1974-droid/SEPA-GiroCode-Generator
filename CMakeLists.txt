@@ -112,7 +112,8 @@ if(BUILD_TESTING)
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check-release-version-missing-notes.cmake")
     add_test(NAME update-readme-release
         COMMAND "${CMAKE_COMMAND}"
-            -DREADME=${CMAKE_CURRENT_SOURCE_DIR}/README.md
+            -DREADME=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/README-release-update.md
+            -DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/README-release-update-expected.md
             -DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/packaging/update-readme-release.sh
             -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/update-readme-release.cmake")
