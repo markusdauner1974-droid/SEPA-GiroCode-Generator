@@ -103,4 +103,4 @@ Unter **Hilfe → Open-Source-Lizenzen** findest du eine Übersicht und alle mit
 
 ## Stand
 
-Version `0.1.0-alpha.1`. Offen: Praxistests unter Plasma und GNOME sowie ein Test mit einer echten Banking-App. Rückmeldungen gern als Issue.
+Vorabfassung (Alpha): Praxistests unter Plasma und GNOME sowie ein Test mit einer echten Banking-App stehen noch aus. Welche Fassung aktuell ist, steht unter **[Releases](https://github.com/markusdauner1974-droid/SEPA-GiroCode-Generator/releases)**. Rückmeldungen gern als Issue.
