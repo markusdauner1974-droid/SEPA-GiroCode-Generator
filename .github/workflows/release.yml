@@ -15,31 +15,38 @@ jobs:
 
       - name: Tag, Version und Release-Notizen pruefen
         run: |
+          set -euo pipefail
           chmod +x packaging/check-release-version.sh
           packaging/check-release-version.sh "${GITHUB_REF_NAME}" Cargo.toml packaging/release-notes
 
       - name: Rust- und Systemabhaengigkeiten installieren
         run: |
+          set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y qt6-base-dev ninja-build libpoppler-glib-dev libtesseract-dev tesseract-ocr-deu tesseract-ocr-eng
 
       - name: Rust-Tests laufen lassen
-        run: rustup update stable && cargo +stable test
+        run: |
+          set -euo pipefail
+          rustup update stable && cargo +stable test
 
       - name: Qt-Oberflaeche bauen und testen
         run: |
+          set -euo pipefail
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build
           ctest --test-dir build --output-on-failure
 
       - name: Vendored Rust-Abhaengigkeiten vorbereiten
         run: |
+          set -euo pipefail
           rustup update stable
           mkdir -p .cargo
           cargo +stable vendor vendor > .cargo/config.toml
 
       - name: Flatpak-Bundle bauen
         run: |
+          set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y flatpak flatpak-builder
           flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
@@ -50,11 +57,13 @@ jobs:
       - name: Pruefsumme und Groesse ermitteln
         id: bundle_info
         run: |
+          set -euo pipefail
           echo "sha256=$(sha256sum SEPA-GiroCode-Generator-Plasma.flatpak | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "size=$(stat -c%s SEPA-GiroCode-Generator-Plasma.flatpak)" >> "$GITHUB_OUTPUT"
 
       - name: Release-Notizen um Pruefsumme und Groesse ergaenzen
         run: |
+          set -euo pipefail
           NOTES_FILE="packaging/release-notes/${GITHUB_REF_NAME}.md"
           {
             echo ""
@@ -66,6 +75,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           gh release create "${GITHUB_REF_NAME}" \
             --title "${GITHUB_REF_NAME}" \
             --notes-file "packaging/release-notes/${GITHUB_REF_NAME}.md" \
