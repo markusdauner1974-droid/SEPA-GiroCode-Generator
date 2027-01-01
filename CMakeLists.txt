@@ -116,6 +116,17 @@ if(BUILD_TESTING)
             -DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/README-release-update-expected.md
             -DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/packaging/update-readme-release.sh
             -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}
+            "-DTEST_SIZE=1,23 MB"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/update-readme-release.cmake")
+    add_test(NAME update-readme-release-bytes
+        COMMAND "${CMAKE_COMMAND}"
+            -DREADME=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/README-release-update.md
+            -DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/README-release-update-bytes-expected.md
+            -DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/packaging/update-readme-release.sh
+            -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}
+            -DTEST_TAG=v0.9.9-bytes
+            "-DTEST_SIZE=9792904"
+            -DTEST_SHA=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/update-readme-release.cmake")
     add_test(NAME update-readme-release-bad-marker
         COMMAND "${CMAKE_COMMAND}"

@@ -2,9 +2,15 @@
 #
 # Erwartete Variablen: README, EXPECTED, SCRIPT, TEST_DIR
 
-set(TEST_TAG "v0.9.9-testfixture")
-set(TEST_SIZE "1,23 MB")
-set(TEST_SHA "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+if(NOT DEFINED TEST_TAG)
+    set(TEST_TAG "v0.9.9-testfixture")
+endif()
+if(NOT DEFINED TEST_SIZE)
+    set(TEST_SIZE "1,23 MB")
+endif()
+if(NOT DEFINED TEST_SHA)
+    set(TEST_SHA "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+endif()
 
 if(NOT README)
     message(FATAL_ERROR "Variable README nicht gesetzt.")

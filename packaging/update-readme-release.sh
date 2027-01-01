@@ -7,6 +7,13 @@ set -euo pipefail
 # durch aktuelle Tag-, Download-, Groessen- und Pruefsummen-Angaben.
 #
 # Aufruf: update-readme-release.sh <readme> <tag> <groesse> <pruefsumme>
+#
+# <groesse> ist entweder eine reine Byte-Zahl (nur Ziffern, z. B. 9792904)
+# oder eine bereits formatierte Angabe (z. B. "9,34 MB").
+# Reine Zahlen werden als Bytes interpretiert und fuer den README-Block in
+# Megabyte umgerechnet: Divisor 1048576, deutsches Dezimalkomma, zwei
+# Nachkommastellen. Bereits formatierte Angaben werden unveraendert uebernommen.
+# Der GitHub-Release-Text wird von diesem Skript nicht beruehrt.
 
 README="${1:-}"
 TAG="${2:-}"
@@ -22,6 +29,24 @@ if [[ ! -f "${README}" ]]; then
     echo "Fehler: ${README} nicht gefunden." >&2
     exit 1
 fi
+
+# Reine Byte-Zahlen werden fuer den README-Block lesbar formatiert;
+# bereits formatierte Angaben (z. B. "9,34 MB") bleiben unveraendert.
+format_size() {
+    local value="$1"
+    if [[ "${value}" =~ ^[0-9]+$ ]]; then
+        awk -v bytes="${value}" 'BEGIN {
+            mb = bytes / 1048576
+            formatted = sprintf("%.2f", mb)
+            gsub(/\./, ",", formatted)
+            print formatted " MB"
+        }'
+    else
+        printf "%s" "${value}"
+    fi
+}
+
+GROESSE_FORMATIERT=$(format_size "${GROESSE}")
 
 # Exakte Zeilenpruefung, damit eingerueckte Marker nicht stillschweigend akzeptiert werden.
 for marker in "<!-- release-badge:begin -->" "<!-- release-badge:end -->" \
@@ -54,7 +79,7 @@ RELEASE_BLOCK=$(cat <<EOF
 <!-- release:begin -->
 ## Installieren
 
-**[SEPA-GiroCode-Generator-Plasma.flatpak](${RELEASE_URL})** (${GROESSE}, Fassung \`${TAG}\`) — die Fassung bringt alle Bibliotheken und beide OCR-Sprachmodelle mit, du brauchst sonst nichts zu installieren.
+**[SEPA-GiroCode-Generator-Plasma.flatpak](${RELEASE_URL})** (${GROESSE_FORMATIERT}, Fassung \`${TAG}\`) — die Fassung bringt alle Bibliotheken und beide OCR-Sprachmodelle mit, du brauchst sonst nichts zu installieren.
 
 Laden, Prüfsumme vergleichen, installieren:
 
