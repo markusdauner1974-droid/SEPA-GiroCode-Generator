@@ -9,10 +9,22 @@ find_library(TESSERACT_LIBRARY NAMES tesseract REQUIRED)
 find_program(CARGO_EXECUTABLE cargo REQUIRED)
 
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml" CARGO_TOML_CONTENT)
-string(REGEX MATCH "version[ \t]*=[ \t]*\"([^\"]+)\"" _ "${CARGO_TOML_CONTENT}")
+# Cargo.toml ist die einzige Versionsquelle: Aenderungen daran muessen ein
+# Neu-Konfigurieren ausloesen, sonst baut ein laufendes Build-Verzeichnis
+# weiter mit der alten GIRO_VERSION.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml")
+
+# Nur den [package]-Abschnitt durchsuchen und die Zeile verankern. Unverankert
+# wuerde auch "rust-version = \"1.85\"" oder eine version-Angabe aus
+# [dependencies] treffen und als Projektversion durchgehen.
+string(REGEX MATCH "\\[package\\][^[]*" CARGO_PACKAGE_SECTION "${CARGO_TOML_CONTENT}")
+set(CARGO_PACKAGE_SECTION "\n${CARGO_PACKAGE_SECTION}")
+string(REGEX MATCH "\n[ \t]*version[ \t]*=[ \t]*\"([^\"]+)\"" _ "${CARGO_PACKAGE_SECTION}")
 set(GIRO_VERSION "${CMAKE_MATCH_1}")
-if(NOT GIRO_VERSION)
-    message(FATAL_ERROR "Konnte die Version aus Cargo.toml nicht auslesen.")
+# Der Treffer muss wie eine Versionsnummer aussehen (Ziffern und Punkt).
+if(NOT GIRO_VERSION MATCHES "^[0-9]+(\\.[0-9]+)+")
+    message(FATAL_ERROR "Konnte die Version aus dem [package]-Abschnitt von Cargo.toml nicht auslesen (gefunden: '${GIRO_VERSION}').")
 endif()
 
 option(GIRO_OFFLINE "Build from vendored Rust dependencies" OFF)
