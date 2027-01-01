@@ -1,14 +1,41 @@
-# SEPA-GiroCode-Generator · Linux (Rust)
+<img align="right" width="128" src="packaging/io.github.markusdauner1974_droid.SepaGiroCodeGenerator.png" alt="Symbol der Anwendung: QR-Code mit gelbem Kreis und G€">
 
-Lokale Linux-Desktopanwendung für SEPA-Überweisungen in Euro. Eine PDF-, JPG- oder PNG-Rechnung öffnen, die erkannten Felder mit dem Original vergleichen und den GiroCode unter den Eingabefeldern anzeigen. Änderungen an Zahlungsdaten entfernen die alte Vorschau.
+# SEPA-GiroCode-Generator
 
-Die Anwendung ist in Rust geschrieben. Qt 6 Widgets stellt die Plasma-Oberfläche bereit, die Poppler-Bibliothek liest PDFs und die Tesseract-Bibliothek übernimmt die Texterkennung, und die Rust-Bibliothek qrcode erzeugt den GiroCode. Die Verarbeitung läuft lokal.
+**Aus einer Rechnung wird ein scanbarer GiroCode.** Rechnung ins Fenster ziehen, erkannte Zahlungsdaten mit dem Original vergleichen, Code mit der Banking-App scannen. Alles läuft auf dem eigenen Rechner — keine Anmeldung, kein Konto, keine Cloud.
 
-Markiere Wörter oder mehrere Zeilen direkt auf der Rechnung mit gedrückter linker Maustaste. Mit **Strg+C** oder **Auswahl kopieren** gelangt der markierte Text in die Zwischenablage. Bei Fotos und Scans wird der erkannte OCR-Text kopiert.
+Linux-Desktopanwendung · GiroCode nach EPC-Standard · Euro-Überweisungen
 
-## Bauen und starten
+---
 
-Benötigt werden eine aktuelle stabile Rust-Toolchain mit Cargo, ein C++-Compiler, CMake, Ninja und die Entwicklungspakete für Qt 6 Widgets und Qt Concurrent. Für den nativen Build sind die Entwicklungspakete von Poppler-GLib, Cairo und Tesseract erforderlich (auf Ubuntu beispielsweise `libpoppler-glib-dev` und `libtesseract-dev`). Die Flatpak-Fassung bringt die Bibliotheken und beide OCR-Sprachmodelle mit. Beim nativen Start lässt sich der Modellordner mit `SEPA_GIROCODE_TESSDATA` festlegen. Der Dateidialog nutzt im Flatpak das Desktop-Portal. Für Drag-and-drop aus Dolphin hat das Flatpak Lesezugriff auf Dokumente und Downloads. Dateien aus anderen Ordnern können über den Dateidialog geöffnet werden.
+## Was es macht
+
+- Öffnet **PDF, JPG und PNG** — Rechnung aus dem Dateimanager ziehen, aus dem Mail-Programm ziehen oder über *Datei → Öffnen* auswählen.
+- Erkennt **Empfänger, IBAN, BIC, Betrag und Verwendungszweck** aus beschrifteten Zahlungsfeldern und einfachen zweispaltigen Briefköpfen. Was fehlt, tippst du selbst ein.
+- Zeigt den **GiroCode** direkt unter den Eingabefeldern. Änderst du eine Zahlungsangabe, verschwindet die alte Vorschau — du scannst nie einen veralteten Code.
+- Bei Fotos und Scans übernimmt **Tesseract** die Texterkennung, lokal und ohne Netz.
+- Markiere Text auf der Rechnung mit gedrückter linker Maustaste; **Strg+C** oder *Auswahl kopieren* legt ihn in die Zwischenablage (`Datei → PDF-Text per OCR neu erkennen`, wenn die Textebene fehlt).
+
+## So benutzt du es
+
+1. Rechnung ins Fenster ziehen. Die erkannten Felder erscheinen rechts, die Rechnung links.
+2. **Vergleichen.** Empfänger, IBAN, Betrag und Verwendungszweck gegen das Original prüfen, Abweichungen korrigieren.
+3. GiroCode mit der Banking-App scannen und die Überweisung dort bestätigen.
+
+## Installieren
+
+Die Flatpak-Fassung bringt alle Bibliotheken und beide OCR-Sprachmodelle mit:
+
+```sh
+flatpak install --user SEPA-GiroCode-Generator-Plasma.flatpak
+flatpak run io.github.markusdauner1974_droid.SepaGiroCodeGenerator
+```
+
+Im Flatpak öffnet der Dateidialog über das Desktop-Portal. Ziehen aus **Dokumente** und **Downloads** funktioniert direkt; Dateien aus anderen Ordnern über *Datei → Öffnen*.
+
+## Selbst bauen
+
+Benötigt: stabile Rust-Toolchain mit Cargo, C++-Compiler, CMake, Ninja und die Entwicklungspakete von **Qt 6 Widgets**, **Qt 6 Concurrent**, **Poppler-GLib**, **Cairo** und **Tesseract** (auf Ubuntu beispielsweise `libpoppler-glib-dev` und `libtesseract-dev`).
 
 ```sh
 cargo test
@@ -18,10 +45,42 @@ ctest --test-dir build --output-on-failure
 ./build/rechnung-zu-girocode
 ```
 
-Die Anwendung liest beschriftete Zahlungsfelder und einfache zweispaltige Briefköpfe. Soweit Angaben fehlen, können sie manuell ergänzt werden. Die IBAN-Prüfsumme bestätigt ausschließlich die formale Gültigkeit. Empfänger, Betrag und Verwendungszweck vor dem Scannen prüfen.
+Beim nativen Start lässt sich der Ordner der Sprachmodelle mit `SEPA_GIROCODE_TESSDATA` festlegen.
 
-Desktop-Praxistests unter Plasma und GNOME sowie ein Test mit einer Banking-App sind offen. Die kombinierte Anwendung wird unter der GNU GPL v3 veröffentlicht. Frühere MIT-Hinweise sind in `LICENSE-MIT` dokumentiert. Tesseract und die mitgelieferten Sprachmodelle stehen unter Apache 2.0.
+## Was es bewusst nicht macht
 
-## Lizenzen und Drittanbieter
+- **Es überweist nichts.** Die App erzeugt nur den Code; die Überweisung gibst du in deiner Banking-App frei.
+- **Die IBAN-Prüfsumme bestätigt nur die formale Gültigkeit** — nicht, ob die IBAN zu diesem Empfänger gehört.
+- **Es liest keine beliebigen Layouts.** Erkannt werden beschriftete Zahlungsfelder und einfache zweispaltige Briefköpfe; bei ungewöhnlichen Rechnungen bleibt Handarbeit.
+- **Es sendet nichts.** Kein Konto, keine Telemetrie, keine Netzverbindung.
 
-Unter **Hilfe → Open-Source-Lizenzen** stehen eine Übersicht und die im Anwendungspaket mitgelieferten Lizenztexte. Beim Bau wird aus `cargo metadata` ein Verzeichnis der aufgelösten Rust-Pakete mit Lizenzangaben und vorhandenen Lizenzdateien erzeugt. Es kann Bau- und optionale Abhängigkeiten enthalten; fehlende Lizenztexte werden ausdrücklich gekennzeichnet. Die separat installierte KDE-Flatpak-Laufzeit hat eigene Lizenz- und Drittanbieterhinweise und ist in diesem Verzeichnis nicht vollständig inventarisiert. Die Übersicht ersetzt keine Prüfung der Lizenzbedingungen einer konkreten Veröffentlichung.
+Prüfe Empfänger, Betrag und Verwendungszweck immer selbst, bevor du scannst.
+
+## Technik
+
+| Baustein | Rolle |
+|---|---|
+| Rust | Kern: PDF-Auslesen, Feldzuordnung, IBAN-Prüfung, GiroCode-Erzeugung (`qrcode`), Texterkennung |
+| Qt 6 Widgets + Concurrent | Oberfläche (Plasma), Nebenläufigkeit beim Lesen |
+| Poppler | Textebene und Seitenbild aus PDF |
+| Tesseract + Leptonica | OCR für Fotos und Scans |
+| CMake + Ninja | Build der Oberfläche, Tests über `ctest` |
+
+## Entwicklung und Tests
+
+```sh
+cargo test                              # Rust-Kern, inkl. Testrechnungen unter tests/invoices
+ctest --test-dir build --output-on-failure   # Qt-Oberfläche, inkl. Drag-and-Drop-Tests
+```
+
+Ein Push auf `main` läuft in der GitHub-Actions-Pipeline (`.github/workflows/linux.yml`): `cargo test`, Build, `ctest` und ein Flatpak-Build. `main` ist geschützt — Änderungen kommen als Pull Request.
+
+## Lizenz und Drittanbieter
+
+Die Anwendung steht unter der **GNU GPL v3**. Frühere MIT-Hinweise sind in `LICENSE-MIT` dokumentiert. Tesseract und die mitgelieferten Sprachmodelle stehen unter **Apache 2.0**.
+
+Unter **Hilfe → Open-Source-Lizenzen** findest du eine Übersicht und alle mitgelieferten Lizenztexte. Beim Bau entsteht aus `cargo metadata` ein Verzeichnis der aufgelösten Rust-Pakete mit Lizenzangaben; es kann Bau- und optionale Abhängigkeiten enthalten, fehlende Lizenztexte sind ausdrücklich gekennzeichnet. Die separat installierte KDE-Flatpak-Laufzeit hat eigene Lizenz- und Drittanbieterhinweise und ist in diesem Verzeichnis nicht vollständig inventorisiert. Die Übersicht ersetzt keine Prüfung der Lizenzbedingungen einer konkreten Veröffentlichung.
+
+## Stand
+
+Version `0.1.0-alpha.1`. Offen: Praxistests unter Plasma und GNOME sowie ein Test mit einer echten Banking-App. Rückmeldungen gern als Issue.
