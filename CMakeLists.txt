@@ -94,5 +94,27 @@ if(BUILD_TESTING)
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check-license-report.cmake")
     add_test(NAME flatpak-manifest-rights COMMAND "${CMAKE_COMMAND}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check-flatpak-manifest.cmake")
+    add_test(NAME release-version-matches
+        COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/packaging/check-release-version.sh"
+            "v${GIRO_VERSION}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml"
+            "${CMAKE_CURRENT_SOURCE_DIR}/packaging/release-notes")
+    add_test(NAME release-version-mismatch
+        COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/packaging/check-release-version.sh"
+            "v0.0.0-mismatch"
+            "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml"
+            "${CMAKE_CURRENT_SOURCE_DIR}/packaging/release-notes")
+    set_tests_properties(release-version-mismatch PROPERTIES WILL_FAIL TRUE)
+    add_test(NAME release-version-missing-notes
+        COMMAND "${CMAKE_COMMAND}"
+            -DCHECK_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/packaging/check-release-version.sh
+            -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/missing-notes-test
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check-release-version-missing-notes.cmake")
+    add_test(NAME update-readme-release
+        COMMAND "${CMAKE_COMMAND}"
+            -DREADME=${CMAKE_CURRENT_SOURCE_DIR}/README.md
+            -DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/packaging/update-readme-release.sh
+            -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/update-readme-release.cmake")
     set_tests_properties(plasma-workflow PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()

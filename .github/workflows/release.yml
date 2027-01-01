@@ -1,0 +1,72 @@
+name: Release
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tag, Version und Release-Notizen pruefen
+        run: |
+          chmod +x packaging/check-release-version.sh
+          packaging/check-release-version.sh "${GITHUB_REF_NAME}" Cargo.toml packaging/release-notes
+
+      - name: Rust- und Systemabhaengigkeiten installieren
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qt6-base-dev ninja-build libpoppler-glib-dev libtesseract-dev tesseract-ocr-deu tesseract-ocr-eng
+
+      - name: Rust-Tests laufen lassen
+        run: rustup update stable && cargo +stable test
+
+      - name: Qt-Oberflaeche bauen und testen
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+
+      - name: Vendored Rust-Abhaengigkeiten vorbereiten
+        run: |
+          rustup update stable
+          mkdir -p .cargo
+          cargo +stable vendor vendor > .cargo/config.toml
+
+      - name: Flatpak-Bundle bauen
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.kde.Platform//6.11 org.kde.Sdk//6.11 org.freedesktop.Sdk.Extension.rust-stable//25.08
+          flatpak-builder --user --disable-rofiles-fuse --force-clean --repo=flatpak-repo build-flatpak io.github.markusdauner1974_droid.SepaGiroCodeGenerator.yml
+          flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo flatpak-repo SEPA-GiroCode-Generator-Plasma.flatpak io.github.markusdauner1974_droid.SepaGiroCodeGenerator
+
+      - name: Pruefsumme und Groesse ermitteln
+        id: bundle_info
+        run: |
+          echo "sha256=$(sha256sum SEPA-GiroCode-Generator-Plasma.flatpak | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "size=$(stat -c%s SEPA-GiroCode-Generator-Plasma.flatpak)" >> "$GITHUB_OUTPUT"
+
+      - name: Release-Notizen um Pruefsumme und Groesse ergaenzen
+        run: |
+          NOTES_FILE="packaging/release-notes/${GITHUB_REF_NAME}.md"
+          {
+            echo ""
+            echo "SHA-256 ${{ steps.bundle_info.outputs.sha256 }}"
+            echo "Groesse ${{ steps.bundle_info.outputs.size }} Bytes"
+          } >> "$NOTES_FILE"
+
+      - name: GitHub-Release anlegen und Asset anhaengen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "${GITHUB_REF_NAME}" \
+            --notes-file "packaging/release-notes/${GITHUB_REF_NAME}.md" \
+            "SEPA-GiroCode-Generator-Plasma.flatpak"

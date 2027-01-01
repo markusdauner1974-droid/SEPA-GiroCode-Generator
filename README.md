@@ -40,6 +40,7 @@
 2. **Vergleichen.** Empfänger, IBAN, Betrag und Verwendungszweck gegen das Original prüfen, Abweichungen korrigieren.
 3. GiroCode mit der Banking-App scannen und die Überweisung dort bestätigen.
 
+<!-- release:begin -->
 ## Installieren
 
 **[SEPA-GiroCode-Generator-Plasma.flatpak](https://github.com/markusdauner1974-droid/SEPA-GiroCode-Generator/releases/download/v0.1.0-alpha.3/SEPA-GiroCode-Generator-Plasma.flatpak)** (9,34 MB, Fassung `v0.1.0-alpha.3`) — die Fassung bringt alle Bibliotheken und beide OCR-Sprachmodelle mit, du brauchst sonst nichts zu installieren.
@@ -61,7 +62,8 @@ Die Prüfsumme stammt aus genau dieser Datei: Sie wurde aus dem Release herunter
 
 Der Flatpak-Quelltext (Manifest, App-ID, Berechtigungen) steht in `io.github.markusdauner1974_droid.SepaGiroCodeGenerator.yml` — damit lässt sich das Bundle auch selbst bauen.
 
-Im Flatpak öffnet der Dateidialog über das Desktop-Portal. Ziehen aus **Dokumente** und **Downloads** funktioniert direkt; Dateien aus anderen Ordnern über *Datei → Öffnen*.
+Im Flatpak öffnet der Dateidialog über das Desktop-Portal. Ziehen aus **Dokumente**, **Downloads** und **Bilder** funktioniert direkt; Dateien aus anderen Ordnern über *Datei → Öffnen*.
+<!-- release:end -->
 
 ## Selbst bauen
 
