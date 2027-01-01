@@ -12,6 +12,7 @@
 class PlasmaWorkflow : public QObject {
     Q_OBJECT
 private slots:
+    void aboutDialogText();
     void openEditAndGenerate();
     void dropInvoiceOnPreviewAndField();
     void dropExtensionlessPdf();
@@ -58,6 +59,13 @@ void PlasmaWorkflow::dropInvoiceOnPreviewAndField()
     QTRY_COMPARE(amount->text(), QString("12,34"));
     QVERIFY(dropFile(amount, second));
     QTRY_COMPARE(amount->text(), QString("56,78"));
+}
+
+void PlasmaWorkflow::aboutDialogText()
+{
+    const QString text = aboutText();
+    QVERIFY(text.contains(QStringLiteral(GIRO_VERSION)));
+    QVERIFY(text.contains(QStringLiteral("Programmierung: mit Unterstützung von KI-Assistenten (OpenAI ChatGPT, Hermes Agent).")));
 }
 
 void PlasmaWorkflow::openEditAndGenerate()

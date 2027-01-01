@@ -96,6 +96,17 @@ QString busyDropMessage()
         "Eine Rechnung wird bereits gelesen. Bitte warten, bis der Vorgang abgeschlossen ist.");
 }
 
+QString aboutText()
+{
+    return QCoreApplication::translate("Window",
+        "SEPA-GiroCode-Generator\nVersion %1\n\n"
+        "Erstellt GiroCodes aus Rechnungen.\n\n"
+        "Lizenz: GNU General Public License, Version 3.0 (GPL-3.0-only).\n\n"
+        "Idee und Konzept: Markus Dauner\n"
+        "Programmierung: mit Unterstützung von KI-Assistenten (OpenAI ChatGPT, Hermes Agent).")
+        .arg(QStringLiteral(GIRO_VERSION));
+}
+
 // Was mit einem abgelegten Element geschieht. DragEnter, DragMove und Drop
 // benutzen dieselbe Entscheidung, damit Annahme und Meldung nie auseinanderlaufen.
 enum class DropAction { Ignore, Accept, Busy, Reject };
@@ -247,11 +258,7 @@ public:
         licenses->setObjectName(QStringLiteral("openSourceLicenses"));
         help->addSeparator();
         auto *about = help->addAction(QIcon::fromTheme("help-about"), tr("&Über SEPA-GiroCode-Generator"), this, [this] {
-            QMessageBox::about(this, tr("Über SEPA-GiroCode-Generator"),
-                tr("SEPA-GiroCode-Generator\nVersion 0.1.0-alpha.1\n\nErstellt GiroCodes aus Rechnungen.\n\n"
-                   "Lizenz: GNU General Public License, Version 3.0 (GPL-3.0-only).\n\n"
-                   "Idee und Konzept: Markus Dauner\n"
-                   "Programmierung: mit Unterstützung von OpenAI ChatGPT."));
+            QMessageBox::about(this, tr("Über SEPA-GiroCode-Generator"), aboutText());
         });
         about->setObjectName(QStringLiteral("aboutProgram"));
         auto *toolbar = addToolBar(tr("Rechnung"));
