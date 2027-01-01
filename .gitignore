@@ -5,3 +5,5 @@
 /.flatpak-builder/
 /vendor/
 /.cargo/
+/.worktrees/
+/AUFTRAG.md
