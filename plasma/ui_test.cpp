@@ -20,7 +20,11 @@ private slots:
     void dragMoveDoesNotRereadFile();
     void busyDropNeverReportsUnsupported();
     void dropUnsupportedFileShowsNotice();
-    void dropUnreadableFileShowsNotice();
+    void dropUnreachableFileShowsNotice();
+    void openExtensionlessPdfViaDialog();
+    void openExtensionlessPngViaDialog();
+    void openUnsupportedFileViaDialog();
+    void openUnreachableFileViaDialog();
 };
 
 void PlasmaWorkflow::dropInvoiceOnPreviewAndField()
@@ -341,7 +345,7 @@ void PlasmaWorkflow::dropUnsupportedFileShowsNotice()
     QVERIFY(notice->text().contains(QStringLiteral("nicht unterstützt")));
 }
 
-void PlasmaWorkflow::dropUnreadableFileShowsNotice()
+void PlasmaWorkflow::dropUnreachableFileShowsNotice()
 {
     QTemporaryDir temp;
     QVERIFY(temp.isValid());
@@ -368,11 +372,127 @@ void PlasmaWorkflow::dropUnreadableFileShowsNotice()
     mime.setUrls({QUrl::fromLocalFile(pdfPath)});
     QDragEnterEvent enter(QPoint(5, 5), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(preview->viewport(), &enter);
-    QVERIFY(enter.isAccepted());
-    QDropEvent drop(QPointF(5, 5), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(preview->viewport(), &drop);
-    QVERIFY(drop.isAccepted());
-    QTRY_VERIFY(notice->text().contains(tr("Die Datei kann nicht gelesen werden.")));
+    QVERIFY(!enter.isAccepted());
+    QCOMPARE(notice->text(), unreachableFileMessage());
+    QVERIFY(notice->text().contains(tr("Die Datei ist für die App nicht erreichbar.")));
+}
+
+static QString g_dialogFilter;
+static QString g_dialogPath;
+
+static QString dialogHook(QWidget *, const QString &, const QString &, const QString &filter)
+{
+    g_dialogFilter = filter;
+    return g_dialogPath;
+}
+
+void PlasmaWorkflow::openExtensionlessPdfViaDialog()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath("rechnung");
+    {
+        QPdfWriter pdf(path);
+        pdf.setResolution(72);
+        QPainter painter(&pdf);
+        painter.drawText(30, 42, "Empfänger: Beispiel GmbH");
+        painter.drawText(30, 65, "IBAN: DE89 3704 0044 0532 0130 00");
+        painter.drawText(30, 88, "Zahlbetrag: 88,88");
+        QVERIFY(painter.end());
+    }
+
+    Window window;
+    window.show();
+    auto *amount = window.findChild<QLineEdit *>("paymentField3");
+    QVERIFY(amount);
+
+    g_dialogPath = path;
+    g_dialogFilter.clear();
+    testOpenFileDialogHook = dialogHook;
+    window.openDialog();
+    testOpenFileDialogHook = nullptr;
+
+    QVERIFY(g_dialogFilter.contains(tr("Alle Dateien (*)")));
+    QTRY_COMPARE(amount->text(), QString("88,88"));
+}
+
+void PlasmaWorkflow::openExtensionlessPngViaDialog()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QString path = temp.filePath("bild");
+    QVERIFY(QFileInfo(path).suffix().isEmpty());
+    QImage image(1000, 300, QImage::Format_RGB32);
+    image.fill(Qt::white);
+    {
+        QPainter painter(&image);
+        painter.setPen(Qt::black);
+        painter.setFont(QFont(QStringLiteral("DejaVu Sans"), 34));
+        painter.drawText(30, 70, QStringLiteral("Empfänger: Beispiel GmbH"));
+        painter.drawText(30, 140, QStringLiteral("IBAN: DE89 3704 0044 0532 0130 00"));
+        painter.drawText(30, 210, QStringLiteral("Zahlbetrag: 66,66"));
+    }
+    QVERIFY(image.save(path, "PNG"));
+
+    Window window;
+    window.show();
+    auto *amount = window.findChild<QLineEdit *>("paymentField3");
+    QVERIFY(amount);
+
+    g_dialogPath = path;
+    g_dialogFilter.clear();
+    testOpenFileDialogHook = dialogHook;
+    window.openDialog();
+    testOpenFileDialogHook = nullptr;
+
+    QVERIFY(g_dialogFilter.contains(tr("Alle Dateien (*)")));
+    QTRY_COMPARE(amount->text(), QString("66,66"));
+}
+
+void PlasmaWorkflow::openUnsupportedFileViaDialog()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QString txtPath = temp.filePath("notiz.txt");
+    QFile txt(txtPath);
+    QVERIFY(txt.open(QIODevice::WriteOnly));
+    txt.write("Nur ein Text.");
+    txt.close();
+
+    Window window;
+    window.show();
+    auto *notice = window.findChild<QLabel *>("noticeLabel");
+    QVERIFY(notice);
+
+    g_dialogPath = txtPath;
+    g_dialogFilter.clear();
+    testOpenFileDialogHook = dialogHook;
+    window.openDialog();
+    testOpenFileDialogHook = nullptr;
+
+    QCOMPARE(notice->text(), unsupportedDropMessage());
+    QVERIFY(notice->text().contains(tr("nicht unterstützt")));
+}
+
+void PlasmaWorkflow::openUnreachableFileViaDialog()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QString missingPath = temp.filePath("nicht-vorhanden.pdf");
+
+    Window window;
+    window.show();
+    auto *notice = window.findChild<QLabel *>("noticeLabel");
+    QVERIFY(notice);
+
+    g_dialogPath = missingPath;
+    g_dialogFilter.clear();
+    testOpenFileDialogHook = dialogHook;
+    window.openDialog();
+    testOpenFileDialogHook = nullptr;
+
+    QCOMPARE(notice->text(), unreachableFileMessage());
+    QVERIFY(notice->text().contains(tr("Die Datei ist für die App nicht erreichbar.")));
 }
 
 QTEST_MAIN(PlasmaWorkflow)
