@@ -154,7 +154,9 @@ fn return_address_name(rows: &[Vec<Cell<'_>>]) -> String {
                 if name.contains(' ') && !name.contains(':')
                     && (street_shape.is_match(street) || po_box.is_match(street)) {
                     // Skip a one-line address that sits inside the customer block.
-                    let nearby = rows[index.saturating_sub(2)..(index + 3).min(rows.len())]
+                    // Labels above the address identify the customer; lines below it
+                    // are unrelated and must not hide the issuer in the letterhead.
+                    let nearby = rows[index.saturating_sub(2)..index]
                         .iter().flat_map(|r| r.iter().map(|c| c.text)).collect::<Vec<_>>().join(" ");
                     if customer_block.is_match(&nearby) { continue; }
                     names.insert(name.to_owned());
@@ -490,6 +492,29 @@ mod tests {
         );
         let (payment, _) = extract(scan);
         assert_eq!(payment.name, "Blumen Bierbach GmbH", "customer one-line address must not become recipient: {}", payment.name);
+        assert!(payment.name_from_return_address);
+        assert_eq!(payment.iban, "DE89370400440532013000");
+        assert_eq!(payment.amount, "49,98");
+    }
+
+    #[test]
+    fn issuer_one_line_address_below_customer_label() {
+        let scan = concat!(
+            "Blumen Bierbach GmbH, Brauerstrasse 1, 74523 Schwabisch Hall\n",
+            "\n",
+            "Kundennummer: 12345\n",
+            "\n",
+            "Max Mustermann\n",
+            "Musterweg 12\n",
+            "12345 Musterstadt\n",
+            "\n",
+            "Rechnungsbetrag: 49,98\n",
+            "IBAN: DE89370400440532013000\n",
+            "BIC: COBADEFFXXX\n",
+        );
+        let (payment, _) = extract(scan);
+        assert_eq!(payment.name, "Blumen Bierbach GmbH",
+            "letterhead address must become recipient despite customer label two rows below: {}", payment.name);
         assert!(payment.name_from_return_address);
         assert_eq!(payment.iban, "DE89370400440532013000");
         assert_eq!(payment.amount, "49,98");
