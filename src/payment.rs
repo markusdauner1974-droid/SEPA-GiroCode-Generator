@@ -156,8 +156,12 @@ fn return_address_name(rows: &[Vec<Cell<'_>>]) -> String {
                     // Skip a one-line address that sits inside the customer block.
                     // Labels above or in the same row as the address identify the customer;
                     // lines below it are unrelated and must not hide the issuer in the letterhead.
-                    let nearby = rows[index.saturating_sub(2)..(index + 1).min(rows.len())]
-                        .iter().flat_map(|r| r.iter().map(|c| c.text)).collect::<Vec<_>>().join(" ");
+                    let above: Vec<_> = rows[index.saturating_sub(2)..index]
+                        .iter().flat_map(|r| r.iter().map(|c| c.text)).collect();
+                    let same_row_left: Vec<_> = row.iter()
+                        .filter(|c| c.column < cell.column)
+                        .map(|c| c.text).collect();
+                    let nearby = above.into_iter().chain(same_row_left).collect::<Vec<_>>().join(" ");
                     if customer_block.is_match(&nearby) { continue; }
                     names.insert(name.to_owned());
                     break 'one_line;
@@ -535,6 +539,23 @@ mod tests {
         let (payment, _) = extract(scan);
         assert_eq!(payment.name, "Blumen Bierbach GmbH",
             "same-row customer label must hide one-line address: {}", payment.name);
+        assert!(payment.name_from_return_address);
+        assert_eq!(payment.iban, "DE89370400440532013000");
+        assert_eq!(payment.amount, "49,98");
+    }
+
+    #[test]
+    fn keeps_issuer_one_line_address_with_customer_label_to_the_right() {
+        let scan = concat!(
+            "Blumen Bierbach GmbH, Brauerstrasse 1, 74523 Schwabisch Hall          Kundennummer: 12345\n",
+            "\n",
+            "Rechnungsbetrag: 49,98\n",
+            "IBAN: DE89370400440532013000\n",
+            "BIC: COBADEFFXXX\n",
+        );
+        let (payment, _) = extract(scan);
+        assert_eq!(payment.name, "Blumen Bierbach GmbH",
+            "one-line issuer address must not be discarded by customer label in same row to the right: {}", payment.name);
         assert!(payment.name_from_return_address);
         assert_eq!(payment.iban, "DE89370400440532013000");
         assert_eq!(payment.amount, "49,98");

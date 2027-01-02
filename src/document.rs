@@ -478,4 +478,13 @@ mod library_tests {
         assert_eq!(long, 3200, "image with 3600 px long edge should downscale to 3200, got {long}");
         assert!(text.contains("Rechnung 456"), "{text:?}");
     }
+
+    #[test]
+    fn extracts_issuer_from_bildschirmfoto_20270101_184010() {
+        let path = std::path::Path::new("/home/markus/Bilder/Bildschirmfotos/Bildschirmfoto_20270101_184010");
+        if !path.exists() { return; }
+        let (_, text) = load(path, false).unwrap();
+        let (payment, _) = crate::payment::extract(&text);
+        assert_eq!(payment.name, "Blumen Bierbach GmbH", "{text}");
+    }
 }
