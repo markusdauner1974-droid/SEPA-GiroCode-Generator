@@ -154,9 +154,9 @@ fn return_address_name(rows: &[Vec<Cell<'_>>]) -> String {
                 if name.contains(' ') && !name.contains(':')
                     && (street_shape.is_match(street) || po_box.is_match(street)) {
                     // Skip a one-line address that sits inside the customer block.
-                    // Labels above the address identify the customer; lines below it
-                    // are unrelated and must not hide the issuer in the letterhead.
-                    let nearby = rows[index.saturating_sub(2)..index]
+                    // Labels above or in the same row as the address identify the customer;
+                    // lines below it are unrelated and must not hide the issuer in the letterhead.
+                    let nearby = rows[index.saturating_sub(2)..(index + 1).min(rows.len())]
                         .iter().flat_map(|r| r.iter().map(|c| c.text)).collect::<Vec<_>>().join(" ");
                     if customer_block.is_match(&nearby) { continue; }
                     names.insert(name.to_owned());
@@ -515,6 +515,26 @@ mod tests {
         let (payment, _) = extract(scan);
         assert_eq!(payment.name, "Blumen Bierbach GmbH",
             "letterhead address must become recipient despite customer label two rows below: {}", payment.name);
+        assert!(payment.name_from_return_address);
+        assert_eq!(payment.iban, "DE89370400440532013000");
+        assert_eq!(payment.amount, "49,98");
+    }
+
+    #[test]
+    fn ignores_one_line_customer_address_sharing_row_with_customer_label() {
+        // Kundennummer und Adresse stehen in derselben OCR-Zeile, aber durch
+        // Mehrfach-Leerzeichen in getrennten Zellen (siehe columns()).
+        let scan = concat!(
+            "Kundennummer: 12345          Max Mustermann, Musterweg 12, 12345 Musterstadt\n",
+            "\n",
+            "Rechnungsbetrag: 49,98\n",
+            "IBAN: DE89370400440532013000\n",
+            "BIC: COBADEFFXXX\n",
+            "Blumen Bierbach GmbH, Brauerstrasse 1, 74523 Schwabisch Hall\n",
+        );
+        let (payment, _) = extract(scan);
+        assert_eq!(payment.name, "Blumen Bierbach GmbH",
+            "same-row customer label must hide one-line address: {}", payment.name);
         assert!(payment.name_from_return_address);
         assert_eq!(payment.iban, "DE89370400440532013000");
         assert_eq!(payment.amount, "49,98");
