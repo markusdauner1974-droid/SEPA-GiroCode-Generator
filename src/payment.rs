@@ -143,7 +143,32 @@ fn return_address_name(rows: &[Vec<Cell<'_>>]) -> String {
     let prefixed_street = rx(r"(?i)^(.+?)\s+((?:im|am|an der|auf dem)\s+[\p{L}][\p{L} -]*\s+\d+[a-z]?)$");
     let po_box = rx(r"(?i)^Postfach\s+[0-9]+(?:\s+[0-9]+)*$");
     let street_shape = rx(r"(?i)(?:stra(?:ße|sse)|str\.|weg|platz|allee|gasse|ring)\s+\d|^(?:am|im|an der|auf dem)\s");
+    let one_line = rx(r"^(?P<name>[^,]{3,70}),\s*(?P<street>[^,]+?\s\d+[a-zA-Z]?(?:[/-][0-9]+)?),\s*(?P<zip>[0-9]{5} [\p{L}][\p{L} .'-]*)$");
+    let customer_block = rx(r"(?i)\b(?:Kundennummer|Kunden[ -]Nr\.?|Kd\.?[ -]Nr\.?|Lieferadresse|Versandadresse|Rechnungsempfänger|Abnehmer|Debitor)\b|(?i)^Kunde\b");
     let mut names = BTreeSet::new();
+    'one_line: for (index, row) in rows.iter().take(30).enumerate() {
+        for cell in row {
+            if let Some(caps) = one_line.captures(cell.text) {
+                let name = caps["name"].trim();
+                let street = caps["street"].trim();
+                if name.contains(' ') && !name.contains(':')
+                    && (street_shape.is_match(street) || po_box.is_match(street)) {
+                    // Skip a one-line address that sits inside the customer block.
+                    // Labels above or in the same row as the address identify the customer;
+                    // lines below it are unrelated and must not hide the issuer in the letterhead.
+                    let above: Vec<_> = rows[index.saturating_sub(2)..index]
+                        .iter().flat_map(|r| r.iter().map(|c| c.text)).collect();
+                    let same_row_left: Vec<_> = row.iter()
+                        .filter(|c| c.column < cell.column)
+                        .map(|c| c.text).collect();
+                    let nearby = above.into_iter().chain(same_row_left).collect::<Vec<_>>().join(" ");
+                    if customer_block.is_match(&nearby) { continue; }
+                    names.insert(name.to_owned());
+                    break 'one_line;
+                }
+            }
+        }
+    }
     for (index, row) in rows.iter().take(30).enumerate() {
         for sender in row {
             let Some(zip) = postal.find(sender.text) else { continue };
@@ -436,6 +461,104 @@ mod tests {
         assert_eq!(payment.invoice_issuer, "Muster Abrechnung eG");
         assert_eq!(payment.name, "Muster Abrechnung eG");
         assert!(payment.name_from_return_address);
+    }
+
+    #[test]
+    fn does_not_use_customer_return_address_as_recipient() {
+        let scan = concat!(
+            "  Kundennummer: 12345\n",
+            "\n",
+            "  Muster Kunde GmbH\n",
+            "  Kundenweg 82\n",
+            "  12345 Musterstadt\n",
+            "\n",
+            "  Rechnungsbetrag: 49,98\n",
+            "  IBAN: DE89370400440532013000\n",
+            "  BIC: COBADEFFXXX",
+        );
+        let (payment, _) = extract(scan);
+        assert!(payment.name.is_empty(), "customer return address must not become recipient: {}", payment.name);
+        assert!(!payment.name_from_return_address);
+        assert_eq!(payment.amount, "49,98");
+        assert_eq!(payment.iban, "DE89370400440532013000");
+    }
+
+    #[test]
+    fn ignores_one_line_customer_address_and_uses_issuer() {
+        let scan = concat!(
+            "Kunde\n",
+            "Max Mustermann, Musterweg 12, 12345 Musterstadt\n",
+            "\n",
+            "Rechnungsbetrag: 49,98\n",
+            "IBAN: DE89370400440532013000\n",
+            "BIC: COBADEFFXXX\n",
+            "Blumen Bierbach GmbH, Brauerstrasse 1, 74523 Schwabisch Hall\n",
+        );
+        let (payment, _) = extract(scan);
+        assert_eq!(payment.name, "Blumen Bierbach GmbH", "customer one-line address must not become recipient: {}", payment.name);
+        assert!(payment.name_from_return_address);
+        assert_eq!(payment.iban, "DE89370400440532013000");
+        assert_eq!(payment.amount, "49,98");
+    }
+
+    #[test]
+    fn issuer_one_line_address_below_customer_label() {
+        let scan = concat!(
+            "Blumen Bierbach GmbH, Brauerstrasse 1, 74523 Schwabisch Hall\n",
+            "\n",
+            "Kundennummer: 12345\n",
+            "\n",
+            "Max Mustermann\n",
+            "Musterweg 12\n",
+            "12345 Musterstadt\n",
+            "\n",
+            "Rechnungsbetrag: 49,98\n",
+            "IBAN: DE89370400440532013000\n",
+            "BIC: COBADEFFXXX\n",
+        );
+        let (payment, _) = extract(scan);
+        assert_eq!(payment.name, "Blumen Bierbach GmbH",
+            "letterhead address must become recipient despite customer label two rows below: {}", payment.name);
+        assert!(payment.name_from_return_address);
+        assert_eq!(payment.iban, "DE89370400440532013000");
+        assert_eq!(payment.amount, "49,98");
+    }
+
+    #[test]
+    fn ignores_one_line_customer_address_sharing_row_with_customer_label() {
+        // Kundennummer und Adresse stehen in derselben OCR-Zeile, aber durch
+        // Mehrfach-Leerzeichen in getrennten Zellen (siehe columns()).
+        let scan = concat!(
+            "Kundennummer: 12345          Max Mustermann, Musterweg 12, 12345 Musterstadt\n",
+            "\n",
+            "Rechnungsbetrag: 49,98\n",
+            "IBAN: DE89370400440532013000\n",
+            "BIC: COBADEFFXXX\n",
+            "Blumen Bierbach GmbH, Brauerstrasse 1, 74523 Schwabisch Hall\n",
+        );
+        let (payment, _) = extract(scan);
+        assert_eq!(payment.name, "Blumen Bierbach GmbH",
+            "same-row customer label must hide one-line address: {}", payment.name);
+        assert!(payment.name_from_return_address);
+        assert_eq!(payment.iban, "DE89370400440532013000");
+        assert_eq!(payment.amount, "49,98");
+    }
+
+    #[test]
+    fn keeps_issuer_one_line_address_with_customer_label_to_the_right() {
+        let scan = concat!(
+            "Blumen Bierbach GmbH, Brauerstrasse 1, 74523 Schwabisch Hall          Kundennummer: 12345\n",
+            "\n",
+            "Rechnungsbetrag: 49,98\n",
+            "IBAN: DE89370400440532013000\n",
+            "BIC: COBADEFFXXX\n",
+        );
+        let (payment, _) = extract(scan);
+        assert_eq!(payment.name, "Blumen Bierbach GmbH",
+            "one-line issuer address must not be discarded by customer label in same row to the right: {}", payment.name);
+        assert!(payment.name_from_return_address);
+        assert_eq!(payment.iban, "DE89370400440532013000");
+        assert_eq!(payment.amount, "49,98");
     }
 
     #[test]
