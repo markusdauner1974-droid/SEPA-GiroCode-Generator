@@ -143,7 +143,20 @@ fn return_address_name(rows: &[Vec<Cell<'_>>]) -> String {
     let prefixed_street = rx(r"(?i)^(.+?)\s+((?:im|am|an der|auf dem)\s+[\p{L}][\p{L} -]*\s+\d+[a-z]?)$");
     let po_box = rx(r"(?i)^Postfach\s+[0-9]+(?:\s+[0-9]+)*$");
     let street_shape = rx(r"(?i)(?:stra(?:ße|sse)|str\.|weg|platz|allee|gasse|ring)\s+\d|^(?:am|im|an der|auf dem)\s");
+    let one_line = rx(r"^(?P<name>[^,]{3,70}),\s*(?P<street>[^,]+?\s\d+[a-zA-Z]?(?:[/-][0-9]+)?),\s*(?P<zip>[0-9]{5} [\p{L}][\p{L} .'-]*)$");
     let mut names = BTreeSet::new();
+    for row in rows.iter().take(30) {
+        for cell in row {
+            if let Some(caps) = one_line.captures(cell.text) {
+                let name = caps["name"].trim();
+                let street = caps["street"].trim();
+                if name.contains(' ') && !name.contains(':')
+                    && (street_shape.is_match(street) || po_box.is_match(street)) {
+                    names.insert(name.to_owned());
+                }
+            }
+        }
+    }
     for (index, row) in rows.iter().take(30).enumerate() {
         for sender in row {
             let Some(zip) = postal.find(sender.text) else { continue };
