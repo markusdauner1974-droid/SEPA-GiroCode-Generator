@@ -181,9 +181,12 @@ pub fn load(path: &Path, force_ocr: bool) -> Result<(Vec<Page>, String), String>
         let mut image = decode_image(&path)?;
         let (width, height) = image.dimensions();
         let long = width.max(height);
-        let target = (long * 2).clamp(1600, 3200);
-        if long > 3200 { image = image.thumbnail(3200, 3200); }
-        else if target != long { image = image.resize(target, target, image::imageops::FilterType::Lanczos3); }
+        if long > 3200 {
+            image = image.thumbnail(3200, 3200);
+        } else if long < 1600 {
+            let target = (long * 2).clamp(1600, 3200);
+            image = image.resize(target, target, image::imageops::FilterType::Lanczos3);
+        }
         let (part, words) = recognize(&mut ocr, &image)?;
         text = part;
         pages.push(Page { image, words });
@@ -433,5 +436,46 @@ mod library_tests {
         assert!(text.contains("Muster Abrechnung"), "{text:?}");
         assert!(pages[0].image.width().max(pages[0].image.height()) >= 1600,
             "small image should be upscaled, got {}x{}", pages[0].image.width(), pages[0].image.height());
+    }
+
+    #[test]
+    fn skips_upscaling_for_large_images_but_downscales_huge_ones() {
+        // 2000 px long edge: keep as-is, no wasteful upscaling.
+        let surface = cairo::ImageSurface::create(cairo::Format::Rgb24, 2000, 1200).unwrap();
+        let cr = cairo::Context::new(&surface).unwrap();
+        cr.set_source_rgb(1., 1., 1.);
+        cr.paint().unwrap();
+        cr.set_source_rgb(0., 0., 0.);
+        cr.set_font_size(46.);
+        cr.move_to(20., 80.);
+        cr.show_text("Rechnung 123").unwrap();
+        let mut bytes = Vec::new();
+        surface.write_to_png(&mut bytes).unwrap();
+        let path = temp_image_path("large-no-upscale");
+        std::fs::write(&path, &bytes).unwrap();
+        let (pages, text) = load(&path, false).unwrap();
+        std::fs::remove_file(&path).ok();
+        let long = pages[0].image.width().max(pages[0].image.height());
+        assert_eq!(long, 2000, "image with 2000 px long edge should stay unchanged, got {long}");
+        assert!(text.contains("Rechnung 123"), "{text:?}");
+
+        // 3600 px long edge: still downscale to 3200.
+        let surface = cairo::ImageSurface::create(cairo::Format::Rgb24, 3600, 1200).unwrap();
+        let cr = cairo::Context::new(&surface).unwrap();
+        cr.set_source_rgb(1., 1., 1.);
+        cr.paint().unwrap();
+        cr.set_source_rgb(0., 0., 0.);
+        cr.set_font_size(46.);
+        cr.move_to(20., 80.);
+        cr.show_text("Rechnung 456").unwrap();
+        let mut bytes = Vec::new();
+        surface.write_to_png(&mut bytes).unwrap();
+        let path = temp_image_path("huge-downscale");
+        std::fs::write(&path, &bytes).unwrap();
+        let (pages, text) = load(&path, false).unwrap();
+        std::fs::remove_file(&path).ok();
+        let long = pages[0].image.width().max(pages[0].image.height());
+        assert_eq!(long, 3200, "image with 3600 px long edge should downscale to 3200, got {long}");
+        assert!(text.contains("Rechnung 456"), "{text:?}");
     }
 }

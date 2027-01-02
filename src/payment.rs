@@ -144,15 +144,21 @@ fn return_address_name(rows: &[Vec<Cell<'_>>]) -> String {
     let po_box = rx(r"(?i)^Postfach\s+[0-9]+(?:\s+[0-9]+)*$");
     let street_shape = rx(r"(?i)(?:stra(?:ße|sse)|str\.|weg|platz|allee|gasse|ring)\s+\d|^(?:am|im|an der|auf dem)\s");
     let one_line = rx(r"^(?P<name>[^,]{3,70}),\s*(?P<street>[^,]+?\s\d+[a-zA-Z]?(?:[/-][0-9]+)?),\s*(?P<zip>[0-9]{5} [\p{L}][\p{L} .'-]*)$");
+    let customer_block = rx(r"(?i)\b(?:Kundennummer|Kunden[ -]Nr\.?|Kd\.?[ -]Nr\.?|Lieferadresse|Versandadresse|Rechnungsempfänger|Abnehmer|Debitor)\b|(?i)^Kunde\b");
     let mut names = BTreeSet::new();
-    for row in rows.iter().take(30) {
+    'one_line: for (index, row) in rows.iter().take(30).enumerate() {
         for cell in row {
             if let Some(caps) = one_line.captures(cell.text) {
                 let name = caps["name"].trim();
                 let street = caps["street"].trim();
                 if name.contains(' ') && !name.contains(':')
                     && (street_shape.is_match(street) || po_box.is_match(street)) {
+                    // Skip a one-line address that sits inside the customer block.
+                    let nearby = rows[index.saturating_sub(2)..(index + 3).min(rows.len())]
+                        .iter().flat_map(|r| r.iter().map(|c| c.text)).collect::<Vec<_>>().join(" ");
+                    if customer_block.is_match(&nearby) { continue; }
                     names.insert(name.to_owned());
+                    break 'one_line;
                 }
             }
         }
@@ -469,6 +475,24 @@ mod tests {
         assert!(!payment.name_from_return_address);
         assert_eq!(payment.amount, "49,98");
         assert_eq!(payment.iban, "DE89370400440532013000");
+    }
+
+    #[test]
+    fn ignores_one_line_customer_address_and_uses_issuer() {
+        let scan = concat!(
+            "Kunde\n",
+            "Max Mustermann, Musterweg 12, 12345 Musterstadt\n",
+            "\n",
+            "Rechnungsbetrag: 49,98\n",
+            "IBAN: DE89370400440532013000\n",
+            "BIC: COBADEFFXXX\n",
+            "Blumen Bierbach GmbH, Brauerstrasse 1, 74523 Schwabisch Hall\n",
+        );
+        let (payment, _) = extract(scan);
+        assert_eq!(payment.name, "Blumen Bierbach GmbH", "customer one-line address must not become recipient: {}", payment.name);
+        assert!(payment.name_from_return_address);
+        assert_eq!(payment.iban, "DE89370400440532013000");
+        assert_eq!(payment.amount, "49,98");
     }
 
     #[test]
