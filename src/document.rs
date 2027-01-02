@@ -409,4 +409,29 @@ mod library_tests {
         let copied = crate::selection::selected_text(&pages[0].words, area);
         assert!(copied.contains("IBAN") && copied.contains("DE22"), "{copied}");
     }
+
+    #[test]
+    fn load_keeps_pale_red_and_blue_text_readable() {
+        let surface = cairo::ImageSurface::create(cairo::Format::Rgb24, 800, 260).unwrap();
+        let cr = cairo::Context::new(&surface).unwrap();
+        cr.set_source_rgb(1., 1., 1.);
+        cr.paint().unwrap();
+        cr.set_font_size(34.);
+        cr.set_source_rgb(0.96, 0.83, 0.81);
+        cr.move_to(25., 95.);
+        cr.show_text("Muster Heiztechnik").unwrap();
+        cr.set_source_rgb(0.77, 0.90, 0.97);
+        cr.move_to(25., 191.);
+        cr.show_text("Muster Abrechnung").unwrap();
+        let mut bytes = Vec::new();
+        surface.write_to_png(&mut bytes).unwrap();
+        let path = temp_image_path("pale-red-blue");
+        std::fs::write(&path, &bytes).unwrap();
+        let (pages, text) = load(&path, false).unwrap();
+        std::fs::remove_file(&path).ok();
+        assert!(text.contains("Muster Heiztechnik"), "{text:?}");
+        assert!(text.contains("Muster Abrechnung"), "{text:?}");
+        assert!(pages[0].image.width().max(pages[0].image.height()) >= 1600,
+            "small image should be upscaled, got {}x{}", pages[0].image.width(), pages[0].image.height());
+    }
 }

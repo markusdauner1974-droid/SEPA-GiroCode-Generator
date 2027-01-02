@@ -452,6 +452,26 @@ mod tests {
     }
 
     #[test]
+    fn does_not_use_customer_return_address_as_recipient() {
+        let scan = concat!(
+            "  Kundennummer: 12345\n",
+            "\n",
+            "  Muster Kunde GmbH\n",
+            "  Kundenweg 82\n",
+            "  12345 Musterstadt\n",
+            "\n",
+            "  Rechnungsbetrag: 49,98\n",
+            "  IBAN: DE89370400440532013000\n",
+            "  BIC: COBADEFFXXX",
+        );
+        let (payment, _) = extract(scan);
+        assert!(payment.name.is_empty(), "customer return address must not become recipient: {}", payment.name);
+        assert!(!payment.name_from_return_address);
+        assert_eq!(payment.amount, "49,98");
+        assert_eq!(payment.iban, "DE89370400440532013000");
+    }
+
+    #[test]
     fn columns() {
         assert_eq!(header_name("Kunde AG         Nordlicht Beratung\nEinkauf          GmbH & Co. KG\nOrt              USt-ID: TEST"),"Nordlicht Beratung GmbH & Co. KG");
     }
